@@ -226,6 +226,14 @@ try {
       },
     ],
   })
+  await page.fill('[name=batch]', '{')
+  await click('[data-form=chatmate] button.primary')
+  const feedback = page.locator('[data-form=chatmate] .importFeedback')
+  await feedback.waitFor()
+  assert.match(await feedback.innerText(), /Invalid JSON/)
+  await page.fill('[name=batch]', packet.replace('ChatMate reading', '@contact'))
+  await click('[data-form=chatmate] button.primary')
+  await page.getByText(/Item 1 · title.*HTTP 400/).waitFor()
   await page.fill('[name=batch]', packet)
   await click('[data-form=chatmate] button.primary')
   await page.waitForURL('**/#Review')
@@ -243,6 +251,26 @@ try {
   await click('[data-form=chatmate] button.primary')
   await page.waitForURL('**/#Review')
   await page.getByText('Duplicates · 1', { exact: true }).waitFor()
+  await go('Import')
+  const items = Array.from({ length: 40 }, (_, i) => ({
+    ...JSON.parse(packet).items[0],
+    title: 'Entry ' + i,
+    body: 'a'.repeat(360),
+  }))
+  const exportFile = {
+    name: 'full.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ semester: 'legacy', items })),
+  }
+  await page.setInputFiles('#file', exportFile)
+  await click('[data-form=import] button.primary')
+  await page.waitForURL('**/#Review')
+  await page.getByText('Pending · 41', { exact: true }).waitFor()
+  await go('Import')
+  await page.setInputFiles('#chatmateFile', exportFile)
+  await click('[data-form=chatmate] button.primary')
+  await page.waitForURL('**/#Review')
+  await page.getByText('Duplicates · 41', { exact: true }).waitFor()
 
   for (const width of [320, 360, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 850 })

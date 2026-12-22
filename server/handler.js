@@ -16,6 +16,7 @@ export function handler(store, env) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'private,no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
+    let importStage = ''
     try {
       ensure(config.admin && config.key.length >= 32, 'Configuration unavailable', 503)
       const post = req.method === 'POST'
@@ -52,6 +53,7 @@ export function handler(store, env) {
       }
       if (['register', 'login'].includes(action))
         throttle(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'local')
+      if (!hook && action === 'chatmate') importStage = 'read'
       const { data, etag } = await store.read(path)
       const db = applyTimetable(applyIndex(migrate(data ?? (await store.read('coursework.json')).data)))
       if (!post && new URL(req.url, config.origin).searchParams.get('calendar') === '1') {
@@ -169,7 +171,9 @@ export function handler(store, env) {
           })
           Object.assign(user, fields, { epoch: revision() })
         } else if (action === 'chatmate') {
+          importStage = 'validate'
           chatmate(db, u, b.batch)
+          importStage = 'save'
         } else if (action === 'import') {
           ensure(Array.isArray(b.messages) && b.messages.length > 0 && b.messages.length <= 40)
           for (const m of b.messages) intake(db, u, m)
@@ -196,6 +200,7 @@ export function handler(store, env) {
         } else throw new Fault('Unsupported operation')
         await persist()
       }
+      if (importStage) importStage = 'respond'
       const view = project(db, u)
       return res.json({
         ...view,
@@ -206,6 +211,35 @@ export function handler(store, env) {
         audit: u.role === 'Superadmin' ? db.audit || [] : [],
       })
     } catch (err) {
+      if (importStage === 'validate' && err.name === 'ZodError') {
+        const issue = err.issues[0]
+        const [, index, field] = issue.path
+        const reason =
+          {
+            unrecognized_keys: 'Remove unsupported fields.',
+            too_big: 'Shorten this field or reduce the batch size.',
+            custom: 'Remove URLs, contact details or private identifiers.',
+            invalid_format: 'Check the date or time format.',
+          }[issue.code] || 'Check required fields and allowed values.'
+        return res
+          .status(400)
+          .json({
+            error: reason,
+            row: typeof index === 'number' ? index + 1 : undefined,
+            field: typeof field === 'string' ? field : undefined,
+          })
+      }
+      if (importStage && !(err instanceof Fault)) {
+        console.error('ChatMate import failed at ' + importStage)
+        return res.status(503).json({
+          error: {
+            read: 'Could not load the board. Retry in a moment.',
+            validate: 'Could not prepare the review. No changes were saved.',
+            save: 'Could not confirm storage. Check Review before retrying.',
+            respond: 'Import saved. Reload Review to see it.',
+          }[importStage],
+        })
+      }
       const failure =
         err instanceof Fault
           ? err

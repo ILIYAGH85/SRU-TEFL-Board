@@ -590,3 +590,31 @@ Object.assign(fa, {
   'Current values loaded. Apply the reviewed changes in the form before saving.':
     'اطلاعات فعلی بارگذاری شد. تغییرات بررسی‌شده را پیش از ذخیره در فرم وارد کنید.',
 })
+Object.assign(fa, {
+  Item: 'مورد',
+  'Checking import…': 'در حال بررسی…',
+  'Cannot read this file. Select it again or paste its contents.':
+    'فایل خوانده نشد. دوباره انتخاب کنید یا متن آن را وارد کنید.',
+  'Invalid JSON. Use the original file or paste only the JSON.':
+    'قالب JSON نادرست است. فایل اصلی یا فقط متن JSON را وارد کنید.',
+  'Expected a ChatMate export with semester and items.':
+    'خروجی ChatMate باید شامل semester و items باشد.',
+  'Split the export into groups of 40 items or fewer.': 'هر فایل حداکثر ۴۰ مورد داشته باشد.',
+  'No items in this export. Ask ChatGPT to check its sources and date range.':
+    'خروجی خالی است. از ChatGPT بخواهید منابع و بازه زمانی را بررسی کند.',
+  'Request timed out. Check Review before retrying.': 'زمان درخواست تمام شد. ابتدا بخش بررسی را ببینید.',
+  'Connection interrupted. Check Review before retrying.': 'اتصال قطع شد. ابتدا بخش بررسی را ببینید.',
+  'Unexpected server response. Check Review before retrying.':
+    'پاسخ سرور نامعتبر بود. ابتدا بخش بررسی را ببینید.',
+  'Remove unsupported fields.': 'فیلدهای اضافی را حذف کنید.',
+  'Shorten this field or reduce the batch size.': 'متن یا تعداد موارد را کاهش دهید.',
+  'Remove URLs, contact details or private identifiers.':
+    'نشانی‌ها، اطلاعات تماس یا شناسه‌های خصوصی را حذف کنید.',
+  'Check the date or time format.': 'قالب تاریخ یا ساعت را بررسی کنید.',
+  'Check required fields and allowed values.': 'فیلدهای ضروری و مقادیر مجاز را بررسی کنید.',
+  'Could not load the board. Retry in a moment.': 'بارگذاری تابلو ناموفق بود. کمی بعد تلاش کنید.',
+  'Could not prepare the review. No changes were saved.': 'آماده‌سازی ناموفق بود. تغییری ذخیره نشد.',
+  'Could not confirm storage. Check Review before retrying.':
+    'ذخیره تأیید نشد. ابتدا بخش بررسی را ببینید.',
+  'Import saved. Reload Review to see it.': 'ذخیره شد. بخش بررسی را دوباره بارگذاری کنید.',
+})

@@ -195,10 +195,17 @@ export async function request(data) {
         }
       : {}),
     cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(data?.action === 'chatmate' ? 45000 : 15000),
   })
-  const body = await r.json()
-  if (!r.ok) throw Error(body.error || 'Service unavailable')
+  const body = await r.json().catch(() => null)
+  if (!r.ok || !body) {
+    const message =
+      body?.error ||
+      (data?.action === 'chatmate'
+        ? 'Unexpected server response. Check Review before retrying.'
+        : 'Service unavailable')
+    throw Object.assign(Error(message), { status: r.status, row: body?.row, field: body?.field })
+  }
   return body
 }
 export const now = () => clock().slice(0, 16)
