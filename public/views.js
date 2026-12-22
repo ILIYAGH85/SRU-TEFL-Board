@@ -1,3 +1,4 @@
+import { seal, motif, tone, weekday, ribbon, welcome } from './almanac.js'
 import { weekGrid } from './week.js'
 import {
   state as s,
@@ -126,7 +127,13 @@ export function nav() {
         items.map((k) => navItem(k)).join('') +
         '</nav>'
   const brand =
-    '<a class="brand" href="#Home" aria-label="SRU TEFL Board"><img src="/icon192.png" alt=""><span>TEFL Board<small>SRU · Tehran</small></span></a>'
+    '<a class="brand" href="#Home" aria-label="' +
+    t('TEFL Board') +
+    '">' +
+    seal +
+    '<span>' +
+    t('TEFL Board') +
+    '</span></a>'
   return (
     '<aside>' +
     brand +
@@ -142,14 +149,17 @@ export function nav() {
     '</aside>' +
     '<header>' +
     button('Collapse', 'collapse', '', 'collapse icononly', 'PanelLeft') +
-    '<a class="brand mobile" href="#Home"><img src="/icon192.png" alt="SRU"></a>' +
-    '<a href="#Search" aria-label="' +
-    t('Search courses, tasks and materials') +
+    brand +
+    '<span class="uni">' +
+    t('Shahid Rajaee University') +
+    '</span><div class="push"></div>' +
+    '<a href="#Search" title="' +
+    t('Search') +
     '" class="btn search">' +
     icon('Search') +
     '<span>' +
     t('Search') +
-    '</span><kbd>Ctrl K</kbd></a><div class="push"></div>' +
+    '</span><kbd>Ctrl K</kbd></a>' +
     button('Refresh', 'refresh', '', 'icononly', 'RefreshCw') +
     link('Notifications', 'Notifications', 'Bell', 'btn icononly notices')
       .replace('href=', 'aria-label="' + t('Notifications') + ' ' + num(changes().length) + '" href=')
@@ -162,7 +172,9 @@ export function nav() {
       : s.db.account.name
         ? button('Sign out', 'logout', '', 'border')
         : button('Sign in', 'login', '', 'border', 'UserRound')) +
-    '</header><nav class="bottom">' +
+    '</header><nav class="bottom" aria-label="' +
+    t('Planner') +
+    '">' +
     ['Home', 'Coursework', 'Timetable', 'Courses', 'More'].map((k) => navItem(k, true)).join('') +
     '</nav>'
   )
@@ -257,12 +269,12 @@ function entry(x) {
     '"><strong dir="auto">' +
     esc(x.title) +
     '</strong><small>' +
-    (work
-      ? '<i class="courseDot tone' + ((courses().findIndex((c) => c.id === x.course) + 1) % 5) + '"></i>'
-      : '') +
+    motif(x.course) +
     esc(meta.join(' · ')) +
     '</small></a>' +
-    '<div class="end">' +
+    '<div class="end' +
+    (work && firm(x) && x.date === today() && active(x) ? ' dueToday' : '') +
+    '">' +
     extra +
     (work || x.date
       ? '<small class="' +
@@ -278,7 +290,13 @@ function entry(x) {
           ? t(x.date === today() ? 'Today' : 'Tomorrow') +
             ' · ' +
             (x.time ? num(x.time) : t('Time unspecified'))
-          : dateLabel(x)) +
+          : brief && work && firm(x) && !overdue(x) && x.time !== '00:00'
+            ? esc(
+                num(format(x.date, cal(), s.lang, 'latn', { day: 'numeric', month: 'short' })) +
+                  ' · ' +
+                  (x.time ? num(x.time) : t('Time unspecified')),
+              )
+            : dateLabel(x)) +
         '</small>'
       : '') +
     (!brief && work && active(x) && x.url?.startsWith('https://lms.sru.ac.ir/mod/assign/')
@@ -331,16 +349,16 @@ export function nextPanel() {
   const upcoming = sessions(today(), 120),
     n = nextClass(upcoming)
   const todayRows = upcoming.filter((x) => x.date === today())
-  const active = n && n.date + ' ' + n.time <= now()
-  const mins = n ? Math.ceil((instant(n.date, active ? n.end : n.time) - Date.now()) / 60000) : 0
-  const label = active
+  const underway = n && n.date + ' ' + n.time <= now()
+  const mins = n ? Math.ceil((instant(n.date, underway ? n.end : n.time) - Date.now()) / 60000) : 0
+  const label = underway
     ? mins <= 10
       ? 'Ending soon'
       : 'In progress'
     : mins <= 15
       ? 'Starting soon'
       : 'Next class'
-  const remaining = active ? t('Ends in') : t('Starts in')
+  const remaining = underway ? t('Ends in') : t('Starts in')
   const day =
     n?.date === today()
       ? t('Today')
@@ -363,36 +381,38 @@ export function nextPanel() {
         ' ' +
         t('minutes')
   const text = n
-    ? '<div class="upLabel"><i></i>' +
+    ? motif(n.course) +
+      '<div class="nextCopy"><div class="upLabel">' +
       t(label) +
-      '</div>' +
-      '<h2>' +
-      link(n.title, 'record/' + n.id, '', 'className') +
-      '</h2>' +
-      '<div class="classTime">' +
-      icon('Clock3') +
-      esc(day) +
-      ' · <bdi>' +
-      esc(timeRange(n)) +
-      '</bdi></div>' +
-      (locationText(n) ? '<p>' + esc(locationText(n)) + '</p>' : '') +
-      '<div class="classLinks">' +
-      link('Timetable', 'Timetable', 'ArrowUpRight', 'btn') +
-      '<span>' +
+      ' · ' +
       remaining +
       ' ' +
       length +
-      '</span></div>' +
-      (n.verification === 'Verified' ? external('Join class', n.meeting) : '')
+      '</div><h2>' +
+      link(n.title, 'record/' + n.id, '', 'className') +
+      '</h2><div class="classTime">' +
+      (n.date === today() ? '' : esc(day) + ' · ') +
+      '<bdi>' +
+      esc(timeRange(n)) +
+      '</bdi>' +
+      (locationText(n) ? ' · ' + esc(num(locationText(n))) : '') +
+      '</div>' +
+      (n.verification === 'Verified' ? external('Join class', n.meeting) : '') +
+      '</div>'
     : '<h2>' +
-      t(
-        todayRows.length || rows('Session').length
-          ? 'No remaining classes today'
-          : 'Schedule unavailable',
-      ) +
-      '</h2>' +
-      link('Timetable', 'Timetable', 'CalendarRange')
-  return '<section class="landscape"><div>' + text + '</div></section>'
+      t(rows('Session').length ? 'No remaining classes today' : 'No classes added yet') +
+      '</h2>'
+  const due = rows('Work').filter((x) => mine(x) && active(x) && firm(x) && x.date === today())
+  return (
+    '<section class="folio">' +
+    seal +
+    '<div class="next">' +
+    text +
+    link('Timetable', 'Timetable', 'ChevronRight', 'nextArrow') +
+    '</div>' +
+    ribbon(todayRows, due) +
+    '</section>'
+  )
 }
 function urgentChanges() {
   const changes = sessions(today(), 2).filter(
@@ -423,14 +443,34 @@ const termSelect = () =>
 export function home() {
   const d = today(),
     work = rows('Work').filter(mine).filter(active).sort(rank)
+  const primaryDate = num(
+    format(d, cal(), s.lang === 'en' ? 'en-GB' : s.lang, 'latn', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }),
+  )
+  const secondaryDate =
+    (s.prefs.calendar || 'Dual') === 'Dual'
+      ? num(format(d, cal() === 'gregory' ? 'persian' : 'gregory', s.lang, 'latn')) + ' · '
+      : ''
   const banner =
-    '<div class="dayTitle"><div><h1>' +
-    t('Today') +
-    '</h1><p>' +
-    esc(format(d, cal(), s.lang, 'latn', { weekday: 'long' })) +
-    ' · ' +
-    esc(pretty(d)) +
-    '</p></div></div>'
+    '<div class="dayTitle"><h1>' +
+    esc(primaryDate) +
+    '</h1><div>' +
+    esc(secondaryDate) +
+    t('Tehran') +
+    ' <bdi class="clock">' +
+    num(now().slice(11)) +
+    '</bdi></div></div>'
+  if (!rows('Session').length && !work.length && !rows('Announcement').length)
+    return (
+      banner +
+      welcome(
+        'No classes added yet',
+        link('Explore courses', 'Courses', 'BookOpen') + link('Timetable', 'Timetable', 'CalendarDays'),
+      )
+    )
   const alerts = urgentChanges()
   const alertHtml = alerts.size
     ? '<section class="urgent" aria-label="' +
@@ -459,78 +499,67 @@ export function home() {
     .filter(current)
     .filter(mine)
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || byDate(b, a))
-  const days = span(week(d, startOfWeek()), 7)
-  const all = events(days[0], 7)
+  const busyDays = new Set(events(week(d, startOfWeek()), 7).map((item) => item.date))
   const strip =
     '<nav class="picker" aria-label="' +
     t('This week') +
     '">' +
-    days
-      .map((day) => {
-        const count = all.filter((item) => item.date === day).length
-        const weekday = format(day, cal(), s.lang, 'latn', { weekday: 'short' })
-        return (
+    span(week(d, startOfWeek()), 7)
+      .map(
+        (day) =>
           '<a href="#Calendar?date=' +
           day +
           '" ' +
-          (day === d ? 'aria-current="date" ' : '') +
-          '><span>' +
-          esc(weekday) +
-          '</span><strong>' +
+          (day === d ? 'aria-current="date"' : '') +
+          '>' +
+          weekday(day) +
+          '<b>' +
           num(format(day, cal(), 'en', 'latn', { day: 'numeric' })) +
-          '</strong><span class="pickerDetail"> · ' +
-          esc(pretty(day)) +
-          ' · ' +
-          num(count) +
-          ' ' +
-          t('events') +
-          '</span><i class="' +
-          (count ? 'marked' : '') +
-          '"></i></a>'
-        )
-      })
+          '</b><i class="' +
+          (busyDays.has(day) ? 'marked' : '') +
+          '"></i></a>',
+      )
       .join('') +
     '</nav>'
   const urgent = work.filter((x) => firm(x) && x.date === d)
   const others = work.filter((x) => !urgent.includes(x))
   const focus = [...urgent, ...others].slice(0, Math.max(4, urgent.length))
   const tasks = panel(
-    'My work',
+    'Due next',
     list(focus, entry, 'No open coursework'),
     link('View all', 'Coursework?semester=' + encodeURIComponent(s.term), 'ChevronRight', 'seeLink'),
   )
   const classes = '<div id="next">' + nextPanel() + '</div>'
   const daily = sessions(d, 1)
   const overview = panel(
-    'This week',
-    strip +
-      (s.prefs.hideClasses
-        ? ''
-        : '<div class="timeline"><h3>' +
-          t('Today') +
-          '</h3>' +
-          list(
-            daily,
-            (x) =>
-              '<a class="slot ' +
-              (validSession(x) ? '' : x.state === 'Uncertain' ? 'uncertainSlot' : 'cancelled') +
-              '" href="#record/' +
-              esc(x.claimId || x.id) +
-              '"><bdi>' +
-              num(x.time || '—') +
-              '</bdi><span>' +
-              esc(x.title) +
-              '<small>' +
-              (validSession(x)
-                ? t('Ends') + ' ' + num(x.end) + (x.mode ? ' · ' + t(x.mode) : '')
-                : t(x.state)) +
-              '</small></span>' +
-              icon('ChevronRight') +
-              '</a>',
-            rows('Session').length ? 'No classes listed' : 'Schedule unavailable',
-          ) +
-          '</div>'),
-    link('Calendar', 'Calendar', 'ChevronRight', 'seeLink'),
+    s.prefs.hideClasses ? 'This week' : 'Today’s classes',
+    (s.prefs.hideClasses
+      ? ''
+      : '<div class="timeline">' +
+        list(
+          daily,
+          (x) =>
+            '<a class="slot ' +
+            (validSession(x) ? '' : x.state === 'Uncertain' ? 'uncertainSlot' : 'cancelled') +
+            '" href="#record/' +
+            esc(x.claimId || x.id) +
+            '"><bdi>' +
+            num(x.time || '—') +
+            '</bdi><span>' +
+            motif(x.course) +
+            '<b dir="auto">' +
+            esc(x.title) +
+            '</b><small>' +
+            (validSession(x)
+              ? t('Ends') + ' ' + num(x.end) + (x.mode ? ' · ' + t(x.mode) : '')
+              : t(x.state)) +
+            '</small></span>' +
+            icon('ChevronRight') +
+            '</a>',
+          rows('Session').length ? 'No classes listed' : 'No classes added yet',
+        ) +
+        '</div>') + strip,
+    link('Schedule', 'Timetable', 'ChevronRight', 'seeLink'),
   )
   const notices = announcements.filter((x) => x.pinned || !personal(x.id).read)
   const updates = notices.length
@@ -540,20 +569,24 @@ export function home() {
         link('View all', 'Announcements', 'ChevronRight', 'seeLink'),
       )
     : ''
-  const blocks = { Classes: classes, Priorities: tasks, Updates: updates }
+  const showUpdates = s.prefs.hideUpdates ? '' : updates
   const first = s.prefs.order || 'Classes'
-  const primary = [...new Set([first, 'Classes', 'Priorities'])]
-    .filter((k) => !s.prefs['hide' + k])
-    .map((k) => blocks[k])
-    .join('')
-  const secondary = overview + (first === 'Updates' || s.prefs.hideUpdates ? '' : updates)
-  return (
-    banner +
-    alertHtml +
-    (primary ? grid(stack(primary) + stack(secondary), 'split dashboard') : secondary)
+  const left = (first === 'Updates' ? showUpdates : '') + (s.prefs.hidePriorities ? '' : tasks)
+  const cols = grid(
+    stack(left) + stack(overview + (first === 'Updates' ? '' : showUpdates)),
+    'split dashboard',
   )
+  const hero = s.prefs.hideClasses ? '' : classes
+  return banner + alertHtml + (first === 'Classes' ? hero + cols : cols + hero)
 }
 export function workList() {
+  if (!rows('Work').length)
+    return (
+      title('Tasks', add('Work')) +
+      termSelect() +
+      welcome('No tasks yet', link('Explore courses', 'Courses', 'BookOpen'))
+    )
+
   const f = s.filters
   const filter = (k, items, label) => field(k, f[k], [['', t('All')], ...items], label)
   const filters = grid(
@@ -626,9 +659,21 @@ export function workList() {
             : t('Uncertain deadlines')
           : '',
   )
+  const groups = new Map()
+  for (const [group, items] of partitionWork(matching, personal, now(), startOfWeek())) {
+    const key =
+      group === 'Tomorrow'
+        ? week(shift(today(), 1), startOfWeek()) === week(today(), startOfWeek())
+          ? 'This week'
+          : 'Later'
+        : group === 'Upcoming'
+          ? 'Later'
+          : group
+    groups.set(key, [...(groups.get(key) || []), ...items])
+  }
   const partitions =
     (!f.layout || f.layout === 'List') && (!f.sort || f.sort === 'Deadline')
-      ? partitionWork(matching, personal, now(), startOfWeek())
+      ? [...groups]
       : Object.entries(grouped)
   return (
     title('Tasks', add('Work')) +
@@ -675,6 +720,16 @@ export function workList() {
   )
 }
 export function library(type, page) {
+  if (!rows(type).length)
+    return (
+      title(page, add(type)) +
+      termSelect() +
+      welcome(
+        type === 'Material' ? 'No materials yet' : 'Nothing published yet',
+        link('Explore courses', 'Courses', 'BookOpen'),
+      )
+    )
+
   const items = rows(type).filter(
     (x) =>
       (!s.subtype || s.subtype === (x.resource || x.subject || x.progress)) &&
@@ -740,10 +795,12 @@ export function coursePage() {
       list(
         courses(),
         (x) =>
-          '<a class="course" href="#record/' +
-          x.id +
+          '<a class="course m' +
+          tone(x.id) +
+          '" href="#record/' +
+          esc(x.id) +
           '">' +
-          icon('BookOpen') +
+          motif(x.id) +
           '<h2>' +
           esc(x.title) +
           '</h2><small>' +
@@ -904,6 +961,8 @@ export function detail() {
 export const startOfWeek = () => (s.prefs.week === 'Sunday' ? 0 : s.prefs.week === 'Monday' ? 1 : 6)
 function agenda(events) {
   const next = nextClass(sessions(today(), 120))
+  const clock = now().slice(11)
+  const mark = s.page === 'Timetable' && events.findIndex((x) => x.date === today() && x.end > clock)
   return list(
     events,
     (x, i) => {
@@ -923,10 +982,17 @@ function agenda(events) {
               : ''
       return (
         extra +
-        '<div class="item"><div class="grow">' +
+        (mark === i ? '<div class="nowRule">' + t('Now') + ' · ' + num(clock) + '</div>' : '') +
+        '<div class="item lesson"><div class="hour"><bdi>' +
+        num(x.time || '—') +
+        '</bdi><small>' +
+        num(x.end || '') +
+        '</small></div>' +
+        motif(x.course) +
+        '<div class="grow">' +
         row(
-          '<strong>' + esc(timeRange(x)) + '</strong>',
-          chip(x.state || 'Scheduled', validSession(x) ? '' : 'warn') +
+          '',
+          (x.state && x.state !== 'Scheduled' ? chip(x.state, validSession(x) ? '' : 'warn') : '') +
             (x.claimId ? link('Source', 'record/' + x.claimId) : ''),
         ) +
         link(x.title, 'record/' + x.id, '', x.state === 'Cancelled' ? 'grow struck' : 'grow') +
@@ -1033,7 +1099,76 @@ export function timetable() {
   s.exportRows = all
   return (
     scheduleSwitch() +
-    title('Timetable', add('Session')) +
+    (s.db.admin
+      ? title('Timetable', add('Session'))
+      : '<h1 class="srOnly">' + t('Timetable') + '</h1>') +
+    row(
+      tabs(['Week', 'Day', 'Agenda'], s.mode || 'Week', 'mode'),
+      '<details class="printMenu"><summary>' +
+        icon('MoreHorizontal') +
+        '<span>' +
+        t('Print and export') +
+        '</span></summary><div>' +
+        button('Print', 'print', '', 'border', 'Printer') +
+        button('Export ICS', 'ics', '', 'border', 'Download') +
+        '<small>' +
+        t('Export range') +
+        ' · ' +
+        pretty(start) +
+        ' – ' +
+        pretty(shift(start, n - 1)) +
+        '</small></div></details>',
+    ) +
+    row(
+      '<strong>' +
+        num(format(start, cal(), s.lang, 'latn', { day: 'numeric', month: 'short' })) +
+        ' · ' +
+        t('Tehran') +
+        ' <bdi class="clock">' +
+        num(now().slice(11)) +
+        '</bdi></strong>',
+      dateControls(),
+    ) +
+    '<div class="daySelector">' +
+    span(week(d, startOfWeek()), 7)
+      .map(
+        (day) =>
+          '<a href="#Timetable?date=' +
+          day +
+          '" ' +
+          (day === d ? 'aria-current="date"' : '') +
+          '>' +
+          weekday(day) +
+          '<br>' +
+          num(format(day, cal(), 'en', 'latn', { day: 'numeric' })) +
+          '</a>',
+      )
+      .join('') +
+    '</div>' +
+    (!rows('Session').length
+      ? welcome('No classes added yet', link('Explore courses', 'Courses', 'BookOpen'))
+      : (n === 7 && s.mode !== 'Agenda' && !s.db.admin && !all.some((x) => !x.time || !x.end)
+          ? weekGrid(start, all)
+          : '') +
+        grid(
+          span(start, n)
+            .filter((day) => s.mode !== 'Agenda' || all.some((x) => x.date === day))
+            .map((day) =>
+              panel(
+                format(day, cal(), s.lang, 'latn', { weekday: 'long' }) + ' · ' + pretty(day),
+                agenda(all.filter((x) => x.date === day)),
+                day === today() ? chip('Today') : '',
+              ),
+            )
+            .join('') || empty('No classes listed'),
+          'stack weekAgenda',
+        )) +
+    '<details class="scheduleOptions" ' +
+    (group() ? 'open' : '') +
+    '><summary>' +
+    t('More options') +
+    (group() ? ' · ' + esc(group()) : '') +
+    '</summary>' +
     (!pick(s.term)?.until && rows('Session').some((x) => x.repeat === 'Weekly' && !x.until)
       ? '<small class="muted">' +
         t('Weekly schedule · Tehran time · Semester end unconfirmed') +
@@ -1057,55 +1192,7 @@ export function timetable() {
           'Academic group',
         )
       : '') +
-    row(
-      tabs(['Week', 'Day', 'Agenda'], s.mode || 'Week', 'mode'),
-      button('Print', 'print', '', 'border', 'Printer') +
-        button('Export ICS', 'ics', '', 'border', 'Download'),
-    ) +
-    row(
-      '<strong>' + esc(pretty(start)) + ' · ' + num(now().slice(11)) + ' ' + t('Tehran') + '</strong>',
-      dateControls(),
-    ) +
-    '<div class="daySelector">' +
-    span(week(d, startOfWeek()), 7)
-      .map(
-        (day) =>
-          '<a href="#Timetable?date=' +
-          day +
-          '" ' +
-          (day === d ? 'aria-current="date"' : '') +
-          '>' +
-          format(day, cal(), s.lang, 'latn', { weekday: 'short' }) +
-          '<br>' +
-          num(format(day, cal(), 'en', 'latn', { day: 'numeric' })) +
-          '</a>',
-      )
-      .join('') +
-    '</div>' +
-    '<small>' +
-    t('Export range') +
-    ' · ' +
-    pretty(start) +
-    ' – ' +
-    pretty(shift(start, n - 1)) +
-    '</small>' +
-    (!rows('Session').length ? empty('Schedule unavailable') : '') +
-    (n === 7 && s.mode !== 'Agenda' && !s.db.admin && !all.some((x) => !x.time || !x.end)
-      ? weekGrid(start, all)
-      : '') +
-    grid(
-      span(start, n)
-        .filter((day) => s.mode !== 'Agenda' || all.some((x) => x.date === day))
-        .map((day) =>
-          panel(
-            format(day, cal(), s.lang, 'latn', { weekday: 'long' }) + ' · ' + pretty(day),
-            agenda(all.filter((x) => x.date === day)),
-            day === today() ? chip('Today') : '',
-          ),
-        )
-        .join('') || empty('No classes listed'),
-      n === 7 && s.mode !== 'Agenda' ? 'stack weekAgenda' : 'stack',
-    )
+    '</details>'
   )
 }
 export function calendar() {
@@ -1124,26 +1211,43 @@ export function calendar() {
   const all = events(days[0], days.length)
   s.exportRows = all
   const names = span(week(d, first), 7)
-    .map((x) => '<small>' + format(x, c, s.lang, 'latn', { weekday: 'short' }) + '</small>')
+    .map((x) => '<small>' + weekday(x) + '</small>')
     .join('')
   const buttons = days
     .map((day) => {
-      const n = all.filter((x) => x.date === day).length
+      const entries = all.filter((x) => x.date === day)
+      const n = entries.length
+      const secondary =
+        (s.prefs.calendar || 'Dual') === 'Dual'
+          ? '<small>' +
+            num(format(day, c === 'gregory' ? 'persian' : 'gregory', 'en', 'latn', { day: 'numeric' })) +
+            '</small>'
+          : ''
+
       return (
         '<button data-act="date" data-id="' +
         day +
-        '" aria-label="' +
+        '" aria-pressed="' +
+        (day === d) +
+        '" title="' +
         esc(pretty(day)) +
-        ' · ' +
-        num(n) +
         '" class="' +
         (day === d ? 'active ' : '') +
         (day === today() ? 'now ' : '') +
         (n ? 'event' : '') +
         '">' +
         num(format(day, c, 'en', 'latn', { day: 'numeric' })) +
-        (n ? '<small>• ' + num(n) + '</small>' : '') +
-        '</button>'
+        secondary +
+        (n
+          ? '<span class="calMarks">' + motif(entries.find((x) => x.course)?.course) + num(n) + '</span>'
+          : '') +
+        '<span class="srOnly"> · ' +
+        esc(pretty(day)) +
+        ' · ' +
+        num(n) +
+        ' ' +
+        t('events') +
+        '</span></button>'
       )
     })
     .join('')
@@ -1171,7 +1275,7 @@ export function calendar() {
     scheduleSwitch() +
     title('Calendar', button('Export ICS', 'ics', '', 'primary', 'Download')) +
     '<details class="tools"><summary>' +
-    t('Export range') +
+    t('More options') +
     '</summary><small>' +
     t('Export range') +
     ' · ' +
@@ -1201,7 +1305,9 @@ export function calendar() {
         panel(
           '',
           row(
-            '<strong>' + format(d, c, s.lang, 'latn', { month: 'long', year: 'numeric' }) + '</strong>',
+            '<strong>' +
+              num(format(d, c, s.lang, 'latn', { month: 'long', year: 'numeric' })) +
+              '</strong>',
             mode === 'Upcoming' ? '' : dateControls(),
           ) +
             (!['Month', 'Week'].includes(mode)
@@ -1318,6 +1424,7 @@ export function workspace() {
               chip(num(targets.filter((x) => !x.effort).length) + ' ' + t('Missing estimates')),
             ) +
               load
+                .filter(([, n]) => n > 0)
                 .map(([day, n]) =>
                   row(esc(pretty(day)), chip(num(n) + ' ' + t('minutes'), n > capacity ? 'warn' : '')),
                 )
@@ -1367,7 +1474,7 @@ export function settings() {
               t('More options') +
               '</summary>' +
               grid(
-                field('numbers', p.numbers, ['English', 'Persian'], 'Numerals') +
+                field('numbers', p.numbers, ['Automatic', 'English', 'Persian'], 'Numerals') +
                   field('week', p.week, ['Saturday', 'Sunday', 'Monday'], 'Week starts') +
                   field('density', p.density, ['Balanced', 'Comfortable', 'Compact'], 'Density') +
                   field('opaque', p.opaque, null, 'Opaque surfaces', 'checkbox') +

@@ -1,4 +1,16 @@
 export const fa = {
+  'TEFL Board': 'تابلوی زبان',
+  'Shahid Rajaee University': 'دانشگاه تربیت دبیر شهید رجایی',
+  'No classes added yet': 'هنوز کلاسی ثبت نشده است',
+  'Due next': 'مهلت‌های پیش رو',
+  Later: 'بعداً',
+  'Today’s classes': 'کلاس‌های امروز',
+  'Explore courses': 'مشاهده درس‌ها',
+  'No materials yet': 'هنوز منبعی ثبت نشده است',
+  'Print and export': 'چاپ و خروجی',
+  Now: 'اکنون',
+  'No tasks yet': 'هنوز تکلیفی ثبت نشده است',
+
   'More options': 'گزینه‌های بیشتر',
   'Filters and view': 'فیلترها و نمایش',
   Details: 'جزئیات',

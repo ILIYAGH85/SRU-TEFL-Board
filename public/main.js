@@ -1,4 +1,4 @@
-import { enhanceSelection, alignWeek } from './interaction.js'
+import { swipeDay, alignWeek } from './interaction.js'
 import {
   state as s,
   esc,
@@ -19,6 +19,7 @@ import {
   request,
   $,
   pretty,
+  num,
   cal,
   visible,
   now,
@@ -38,7 +39,17 @@ import {
   migrateGuest,
   clearConflict,
 } from './personal.js'
-import { nextOccurrence, studentPage, nav, results, nextPanel, hours, courses, rows } from './views.js'
+import {
+  nextOccurrence,
+  studentPage,
+  timetable,
+  nav,
+  results,
+  nextPanel,
+  hours,
+  courses,
+  rows,
+} from './views.js'
 import {
   adminAction,
   adminSubmit,
@@ -155,7 +166,9 @@ function render() {
       : '') + output,
   )
   alignWeek()
-  enhanceSelection()
+  $('#content').dataset.page = s.page
+  const heading = $('main h1')
+  if (heading) heading.tabIndex = -1
   document.title = ($('#content h1')?.textContent || t(s.page)) + ' · SRU TEFL'
   if (s.page === 'Search') $('input[name=query]').focus()
 }
@@ -367,6 +380,7 @@ async function click(a, id) {
     const status = done(previous) ? 'Not started' : 'Completed'
     update(id, { status })
     toast(status)
+    document.querySelector('#toast').classList.add('finished')
     const undo = document.createElement('button')
     undo.textContent = t('Undo')
     const account = s.db.account.name
@@ -604,7 +618,12 @@ addEventListener('hashchange', (e) => {
   const target = priorFocus.get(location.href)
   const previous =
     target && [...document.links].find((x) => x.getAttribute('href') === target && x.offsetWidth)
-  if (s.page !== 'Search') (previous || $('#content')).focus({ preventScroll: true })
+  if (s.page !== 'Search')
+    (previous || $('.switcher a[aria-current]') || $('main h1') || $('#content')).focus({
+      preventScroll: true,
+    })
+  $('#content').classList.remove('arrived')
+  requestAnimationFrame(() => $('#content').classList.add('arrived'))
   scrollTo(0, scrolls[location.href] || 0)
   if (s.page === 'record' && pick(s.id)?.type === 'Material') update(s.id, { viewed: Date.now() })
 })
@@ -636,6 +655,9 @@ function notify() {
     }
   }
 }
+swipeDay((delta) => {
+  if (s.page === 'Timetable' && s.mode === 'Day') location.hash = 'Timetable?date=' + shift(s.day, delta)
+})
 let lastDay = today()
 function tick() {
   if (initial || $('dialog').open) return
@@ -645,6 +667,26 @@ function tick() {
     render()
   }
   if ($('#next') && !$('#next').contains(document.activeElement)) $('#next').innerHTML = nextPanel()
+  const clock = $('.clock')
+  const minute = num(now().slice(11))
+  if (clock && clock.textContent !== minute) {
+    // Keep scroll position, open menus and keyboard focus when the minute changes.
+    const agenda = $('.weekAgenda')
+    if (s.page === 'Timetable' && agenda) {
+      if (agenda.contains(document.activeElement)) return notify()
+      const updated = document.createElement('template')
+      updated.innerHTML = timetable()
+      agenda.replaceWith(updated.content.querySelector('.weekAgenda'))
+      const grid = $('.proportional')
+      if (grid) {
+        grid.querySelector('.timeLine')?.remove()
+        const marker = updated.content.querySelector('.timeLine')
+        if (marker) grid.append(marker)
+        alignWeek()
+      }
+    }
+    clock.textContent = minute
+  }
   notify()
 }
 function resume() {

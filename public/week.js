@@ -1,3 +1,4 @@
+import { tone, motif } from './almanac.js'
 import { esc, cal, num, t, state as s } from './ui.js'
 import { span, format, today, clock } from './domain.js'
 const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
@@ -30,7 +31,7 @@ export function weekGrid(start, events) {
       '<strong data-track="1" data-lane="' +
       lane +
       '">' +
-      format(day, cal(), s.lang, 'latn', { weekday: 'short', day: 'numeric', month: 'short' }) +
+      num(format(day, cal(), s.lang, 'latn', { weekday: 'short', day: 'numeric', month: 'short' })) +
       '</strong><div class="tracks" data-track="2 / ' +
       mark(last * 60) +
       '" data-lane="' +
@@ -39,7 +40,9 @@ export function weekGrid(start, events) {
     for (const { item: x, lane: i } of placed) {
       const track = mark(minutes(x.time)) + ' / ' + mark(minutes(x.end))
       cells +=
-        '<a class="period ' +
+        '<a class="period m' +
+        tone(x.course) +
+        ' ' +
         (x.state === 'Cancelled' ? 'struck' : x.state === 'Uncertain' ? 'pending' : '') +
         '" data-track="' +
         track +
@@ -47,7 +50,9 @@ export function weekGrid(start, events) {
         (col + i) +
         '" href="#record/' +
         esc(x.claimId || x.id) +
-        '"><bdi>' +
+        '">' +
+        motif(x.course) +
+        '<bdi>' +
         num(x.time) +
         '</bdi> ' +
         esc(x.title) +

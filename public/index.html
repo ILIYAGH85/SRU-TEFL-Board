@@ -7,15 +7,26 @@
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="icon" href="/icon192.png" />
     <link rel="stylesheet" href="/style.css" />
-    <link rel="stylesheet" href="/crystal.css" />
+    <link rel="stylesheet" href="/almanac.css" />
+    <link rel="preload" as="font" type="font/woff2" href="/manrope.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fraunces.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/vazirmatn.woff2" crossorigin />
     <title>SRU · TEFL Board</title>
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
     <div id="shell"></div>
-    <main id="content" tabindex="-1"><p role="status">Loading TEFL Board…</p></main>
+    <main id="content" tabindex="-1">
+      <section id="boot">
+        <h1>SRU TEFL Board</h1>
+        <p role="status">Loading TEFL Board…</p>
+        <a class="btn border" href="/">Retry · تلاش دوباره</a
+        ><noscript>Enable JavaScript to open the board.</noscript>
+      </section>
+    </main>
     <dialog aria-labelledby="modalTitle"></dialog>
     <div id="toast" role="status"></div>
+    <script src="/boot.js"></script>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

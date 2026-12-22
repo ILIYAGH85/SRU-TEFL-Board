@@ -7,7 +7,7 @@ await rm(base, { recursive: true, force: true })
 await mkdir(base + '/public', { recursive: true })
 await cp('public', base + '/public', { recursive: true })
 await build({
-  entryPoints: ['public/main.js', 'public/style.css', 'public/crystal.css'],
+  entryPoints: ['public/main.js', 'public/style.css', 'public/almanac.css'],
   bundle: true,
   format: 'esm',
   target: 'es2022',
@@ -25,7 +25,17 @@ await build({
   outfile: base + '/api/board.js',
 })
 const hash = createHash('sha256')
-for (const f of ['main.js', 'index.html', 'style.css', 'crystal.css', 'sw.js']) {
+for (const f of [
+  'main.js',
+  'index.html',
+  'style.css',
+  'almanac.css',
+  'boot.js',
+  'manrope.woff2',
+  'vazirmatn.woff2',
+  'fraunces.woff2',
+  'sw.js',
+]) {
   const bytes = await readFile(base + '/public/' + f)
   console.log(f, bytes.length, gzipSync(bytes).length, 'gzip')
   hash.update(bytes)

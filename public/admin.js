@@ -269,11 +269,11 @@ export function manage() {
     list(
       records,
       (x) =>
-        '<div class="item"><input type="checkbox" class="bulk" aria-label="' +
+        '<div class="item"><label class="bulkTarget"><input type="checkbox" class="bulk" aria-label="' +
         esc(t('Select') + ' ' + x.title) +
         '" value="' +
         esc(x.id) +
-        '"><div class="grow"><strong>' +
+        '"></label><div class="grow"><strong>' +
         esc(x.title) +
         '</strong><small>' +
         esc(

@@ -25,14 +25,19 @@ export const state = {
 }
 export const t = (s) => (state.lang === 'fa' && Object.hasOwn(fa, s) ? fa[s] : s)
 export const num = (n) =>
-  state.prefs.numbers === 'Persian' ? String(n).replace(/\d/g, (v) => '۰۱۲۳۴۵۶۷۸۹'[v]) : String(n)
-export const cal = () => (state.prefs.calendar === 'Persian' ? 'persian' : 'gregory')
+  state.prefs.numbers === 'Persian' || (state.lang === 'fa' && state.prefs.numbers !== 'English')
+    ? String(n).replace(/\d/g, (v) => '۰۱۲۳۴۵۶۷۸۹'[v])
+    : String(n)
+export const cal = () =>
+  state.prefs.calendar === 'Persian' || (state.lang === 'fa' && state.prefs.calendar !== 'Gregorian')
+    ? 'persian'
+    : 'gregory'
 export function pretty(d, both = false) {
   if (!d) return ''
   const f = (c) => num(format(d, c, state.lang, 'latn'))
   return (
     f(cal()) +
-    (both || state.prefs.calendar === 'Dual'
+    (both || (state.prefs.calendar || 'Dual') === 'Dual'
       ? ' · ' + f(cal() === 'gregory' ? 'persian' : 'gregory')
       : '')
   )
@@ -168,6 +173,7 @@ export const close = () => {
 let timeout
 export function toast(text) {
   clearTimeout(timeout)
+  $('#toast').classList.remove('finished')
   $('#toast').textContent = t(text)
   timeout = setTimeout(() => ($('#toast').textContent = ''), 4500)
 }
