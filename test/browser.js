@@ -211,6 +211,39 @@ try {
   await page.reload()
   await page.waitForSelector('#manage')
   await axe('Admin')
+  await go('Import')
+  await page.waitForSelector('#chatmatePrompt', { state: 'attached' })
+  assert.match(await page.inputValue('#chatmatePrompt'), /course-1/)
+  const packet = JSON.stringify({
+    semester: 'legacy',
+    items: [
+      {
+        course: 'course-1',
+        kind: 'Task',
+        title: 'ChatMate reading',
+        evidence: 'Class notice',
+        wording: 'Next week',
+      },
+    ],
+  })
+  await page.fill('[name=batch]', packet)
+  await click('[data-form=chatmate] button.primary')
+  await page.waitForURL('**/#Review')
+  await click('[data-act=approve]')
+  assert.equal(await page.inputValue('dialog [name=title]'), 'ChatMate reading')
+  assert.equal(await page.inputValue('dialog [name=publication]'), 'Draft')
+  assert.equal(await page.inputValue('dialog [name=certainty]'), 'Awaiting clarification')
+  await page.keyboard.press('Escape')
+  await go('Import')
+  await page.setInputFiles('#chatmateFile', {
+    name: 'board.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(packet),
+  })
+  await click('[data-form=chatmate] button.primary')
+  await page.waitForURL('**/#Review')
+  await page.getByText('Duplicates · 1', { exact: true }).waitFor()
+
   for (const width of [320, 360, 375, 390, 412, 430, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 850 })
     for (const key of [

@@ -6,6 +6,8 @@ The original checkout remains in the parent project's dist directory. Its static
 
 ## AI assistant integration
 
+For ChatGPT on Android with ChatMate, use the [private export and review workflow](integrations/assistant/CHATMATE.md). It works without local MCP tools.
+
 **Bots, start with the [bot manual](integrations/assistant/BOT_MANUAL.md).** Read it before managing coursework or announcements. Use `list_board` to discover current course IDs and permissions.
 
 For owners, follow the [setup guide](integrations/assistant/SETUP.md) to connect a compatible chatbot. The [connector and tests](integrations/assistant/) run separately from the website. Access starts read-only. Deletion uses reversible archiving.

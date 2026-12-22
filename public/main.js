@@ -286,7 +286,7 @@ async function handleResult(db) {
   if (db?.records) {
     close()
     apply(db)
-    toast('Saved')
+    toast(db.importSummary || 'Saved')
   }
 }
 function backup() {

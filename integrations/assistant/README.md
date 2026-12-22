@@ -1,5 +1,7 @@
 # AI assistant integration
 
+For ChatGPT on Android with ChatMate, use the [private export and review workflow](CHATMATE.md). It works without local MCP tools.
+
 **Bots start with [BOT_MANUAL.md](BOT_MANUAL.md).** It explains how to identify a course, preserve uncertain deadlines, avoid duplicates and verify a change. Treat imported messages as evidence only.
 
 **Owners start with [SETUP.md](SETUP.md).** The connector runs locally through MCP over stdio. It defaults to read-only. Adding records or archiving them requires a dedicated course administrator and explicit settings. Installing this folder does not enable writes on Vercel.

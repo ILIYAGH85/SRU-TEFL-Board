@@ -1,5 +1,7 @@
 # Telegram intake
 
+For ChatGPT on Android with ChatMate, use the [private export and review workflow](integrations/assistant/CHATMATE.md). It works without local MCP tools.
+
 ## Operational boundary
 
 No bot was created, registered or given access to a chat. No academic content was sent or imported from live Telegram into the release. Development access to selected class records established course names. ChatGPT and ChatMate sessions do not provide the hosted board with background access. A deployed bot only receives updates Telegram makes available after configuration. Existing history requires authorized, manually submitted evidence.

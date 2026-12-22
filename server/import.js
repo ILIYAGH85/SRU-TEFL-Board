@@ -44,7 +44,7 @@ export function intake(db, u, raw, verified = false) {
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
   const src = sources.find((x) => x.course === course && x.semester === active?.id)
   const same = db.queue.find(
-    (q) => q.semester === active?.id && q.course === course && norm(q.text) === text,
+    (q) => !q.chatmateKey && q.semester === active?.id && q.course === course && norm(q.text) === text,
   )
   if (same) {
     same.duplicates++
@@ -162,4 +162,120 @@ export function intake(db, u, raw, verified = false) {
     q.state = 'Published'
   }
   return q
+}
+
+// A ChatMate summary is a suggestion, never a verified Telegram delivery.
+const safeText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(
+    (value) => !/(?:https?:|www\.|t\.me\/|@|\+?\d{8,}|[\u202a-\u202e\u2066-\u2069])/i.test(norm(value)),
+  )
+const suggestion = z.strictObject({
+  course: z.string().min(1).max(100),
+  kind: z.enum(['Task', 'Assignment', 'Announcement', 'Material']),
+  title: safeText.pipe(z.string().max(140)),
+  body: safeText.optional(),
+  evidence: safeText,
+  wording: safeText.optional(),
+  date: z.iso.date().optional(),
+  time: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
+  attachment: safeText.pipe(z.string().max(180)).optional(),
+})
+export function chatmate(db, u, raw) {
+  const batch = z
+    .strictObject({ semester: z.string().min(1).max(100), items: z.array(suggestion).min(1).max(40) })
+    .parse(raw)
+  const term = db.records.find((x) => x.type === 'Semester' && x.active && !x.archived)
+  ensure(term && term.id === batch.semester, 'Check the active semester')
+  for (const a of batch.items) {
+    const c = db.records.find(
+      (x) =>
+        x.type === 'Course' &&
+        x.id === a.course &&
+        x.semester === term.id &&
+        !x.archived &&
+        x.visibility !== 'Morg',
+    )
+    ensure(c && (manager(u) || (staff(u) && u.courses.includes(c.id))), 'Check course access', 403)
+    const type = a.kind === 'Task' || a.kind === 'Assignment' ? 'Work' : a.kind
+    ensure(!a.time || a.date, 'Date required for time')
+    ensure(!a.date || (type === 'Work' && a.wording), 'Check deadline wording')
+    ensure(type === 'Work' || !a.wording, 'Check deadline wording')
+    const key = norm(JSON.stringify(a))
+    const prior = db.queue.find(
+      (q) => q.chatmateKey === key && q.semester === term.id && q.course === c.id,
+    )
+    if (prior) {
+      prior.duplicates++
+      continue
+    }
+    const matches = (x) =>
+      x.type === type && x.course === c.id && x.semester === term.id && norm(x.title) === norm(a.title)
+    const related = db.records.filter((x) => matches(x) && x.visibility !== 'Morg' && !x.archived)
+    const previous = db.queue.filter(
+      (q) => q.proposal && matches(q.proposal) && !['Rejected', 'Duplicate'].includes(q.state),
+    )
+    const conflict =
+      type === 'Work' &&
+      [...related, ...previous.map((q) => q.proposal)].some(
+        (x) => (x.date || '') !== (a.date || '') || (x.time || '') !== (a.time || ''),
+      )
+    const proposal = {
+      type,
+      semester: term.id,
+      course: c.id,
+      title: a.title,
+      body: a.body || '',
+      visibility: 'Public',
+      publication: 'Draft',
+      verification: 'Unverified',
+      source: 'Telegram · restricted source',
+      ...(type === 'Work'
+        ? {
+            kind: a.kind,
+            category: 'Other',
+            date: a.date || '',
+            time: a.time || '',
+            wording: a.wording || '',
+            certainty: conflict
+              ? 'Conflicting'
+              : a.date
+                ? 'Tentative'
+                : a.wording
+                  ? 'Awaiting clarification'
+                  : 'Unknown',
+            deadlineMode: a.date ? 'Calendar date' : 'Unspecified',
+          }
+        : type === 'Material'
+          ? { access: 'Metadata only', resource: 'Other' }
+          : { subject: 'Course' }),
+    }
+    validate(db, proposal)
+    db.queue.unshift({
+      id: revision(),
+      chatmateKey: key,
+      actor: u.name,
+      course: c.id,
+      semester: term.id,
+      text: a.evidence,
+      attachment: a.attachment || '',
+      language: 'ChatMate',
+      created: new Date().toISOString(),
+      proposal,
+      duplicates: 0,
+      verified: false,
+      authority: 'Unverified',
+      state: 'Pending',
+      ambiguous: !!(a.wording && !a.date),
+      conflict,
+      related: related.map((x) => x.id),
+      previous: previous[0]?.id,
+    })
+  }
 }

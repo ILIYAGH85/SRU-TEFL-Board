@@ -569,3 +569,24 @@ Object.assign(fa, {
   'Calendar file downloaded': 'فایل تقویم دریافت شد',
   'Update ready. Refresh after saving.': 'پس از ذخیره صفحه را تازه کنید.',
 })
+Object.assign(fa, {
+  'Copy the prompt into ChatGPT, then paste its JSON or choose a file. Only redacted summaries belong here.':
+    'دستور را در ChatGPT وارد کنید، سپس خروجی JSON را بچسبانید یا فایل را انتخاب کنید. فقط خلاصه‌های بدون اطلاعات خصوصی را وارد کنید.',
+  'Copy prompt': 'کپی دستور',
+  Prompt: 'دستور',
+  'ChatGPT JSON': 'خروجی JSON از ChatGPT',
+  'Nothing is published until you review it.': 'تا پیش از بررسی شما چیزی منتشر نمی‌شود.',
+  'Send to review': 'ارسال برای بررسی',
+  'Choose a file or paste text, not both': 'فقط فایل یا متن را وارد کنید',
+  'No new items': 'مورد تازه‌ای نیست',
+  'Check existing item before merging': 'پیش از ادغام، مورد قبلی را بررسی کنید',
+  'Check the active semester': 'نیمسال فعال را بررسی کنید',
+  'Check course access': 'دسترسی به درس را بررسی کنید',
+  'Check deadline wording': 'متن اصلی مهلت را بررسی کنید',
+})
+Object.assign(fa, {
+  'Matching title. Merge, mark duplicate or use a distinct title.':
+    'عنوان تکراری است. ادغام کنید، تکراری علامت بزنید یا عنوان دیگری انتخاب کنید.',
+  'Current values loaded. Apply the reviewed changes in the form before saving.':
+    'اطلاعات فعلی بارگذاری شد. تغییرات بررسی‌شده را پیش از ذخیره در فرم وارد کنید.',
+})

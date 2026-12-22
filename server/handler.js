@@ -3,7 +3,7 @@ import { applyIndex } from './index4051.js'
 import { Fault, ensure, revision, stale } from './store.js'
 import { change, manager, migrate, project, staff } from './academic.js'
 import { identity, login, register, throttle, matches } from './auth.js'
-import { intake } from './import.js'
+import { chatmate, intake } from './import.js'
 import { publicCalendar } from './calendar.js'
 import { roles } from '../public/model.js'
 const path = 'coursework-v2.json'
@@ -168,6 +168,8 @@ export function handler(store, env) {
             after: fields,
           })
           Object.assign(user, fields, { epoch: revision() })
+        } else if (action === 'chatmate') {
+          chatmate(db, u, b.batch)
         } else if (action === 'import') {
           ensure(Array.isArray(b.messages) && b.messages.length > 0 && b.messages.length <= 40)
           for (const m of b.messages) intake(db, u, m)
