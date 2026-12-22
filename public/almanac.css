@@ -436,6 +436,20 @@
   grid-template-rows: 44px;
   grid-auto-rows: 1.5px;
 }
+/* Fade scrolling dates into the fixed time gutter. */
+.proportional::before {
+  margin-inline-end: -12px;
+  content: '';
+  grid-area: 1 / 1;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(to right, var(--surface) 72%, transparent);
+}
+[dir='rtl'] .proportional::before {
+  transform: scaleX(-1);
+}
 .proportional > strong,
 .proportional > bdi {
   position: sticky;
@@ -447,6 +461,8 @@
   z-index: 2;
 }
 .proportional > bdi {
+  z-index: 4;
+  direction: inherit;
   inset-inline-start: 0;
   font-variant-numeric: tabular-nums;
 }
