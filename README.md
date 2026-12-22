@@ -4,6 +4,12 @@ This is an isolated release candidate for the student board. Students can browse
 
 The original checkout remains in the parent project's dist directory. Its static hosting configuration cannot run the upgraded API. Treat this directory as the application source root. Do not publish the parent workspace or copy credentials into it.
 
+## AI assistant integration
+
+**Bots, start with the [bot manual](integrations/assistant/BOT_MANUAL.md).** Read it before managing coursework or announcements. Use `list_board` to discover current course IDs and permissions.
+
+For owners, follow the [setup guide](integrations/assistant/SETUP.md) to connect a compatible chatbot. The [connector and tests](integrations/assistant/) run separately from the website. Access starts read-only. Deletion uses reversible archiving.
+
 ## Local setup
 
 Use Node 24, npm and a current Chromium. Run from this directory.
