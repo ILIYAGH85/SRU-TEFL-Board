@@ -44,6 +44,10 @@ await writeFile(
     2,
   ),
 )
-await cp('vercel.json', base + '/vercel.json')
+// Standalone uploads already contain the compiled assets at public/.
+const standalone = JSON.parse(await readFile('vercel.json', 'utf8'))
+delete standalone.buildCommand
+delete standalone.outputDirectory
+await writeFile(base + '/vercel.json', JSON.stringify(standalone, null, 2))
 const { default: handler } = await import('./.build/api/board.js')
 if (typeof handler !== 'function') throw Error('Missing function')

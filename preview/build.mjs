@@ -3,7 +3,7 @@ import { cp, rm, writeFile, readFile } from 'node:fs/promises'
 const dest = '.local/preview'
 await rm(dest, { recursive: true, force: true })
 await cp('.build/public', dest + '/public', { recursive: true })
-await cp('vercel.json', dest + '/vercel.json')
+await cp('.build/vercel.json', dest + '/vercel.json')
 await writeFile(
   dest + '/package.json',
   JSON.stringify({ private: true, type: 'module', engines: { node: '24.x' } }),
