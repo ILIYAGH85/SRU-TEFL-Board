@@ -677,13 +677,6 @@ function tick() {
       const updated = document.createElement('template')
       updated.innerHTML = timetable()
       agenda.replaceWith(updated.content.querySelector('.weekAgenda'))
-      const grid = $('.proportional')
-      if (grid) {
-        grid.querySelector('.timeLine')?.remove()
-        const marker = updated.content.querySelector('.timeLine')
-        if (marker) grid.append(marker)
-        alignWeek()
-      }
     }
     clock.textContent = minute
   }

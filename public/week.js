@@ -1,6 +1,6 @@
 import { tone, motif } from './almanac.js'
 import { esc, cal, num, t, state as s } from './ui.js'
-import { span, format, today, clock } from './domain.js'
+import { span, format, today } from './domain.js'
 const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
 const hourLabel = (h) => num(String(h).padStart(2, '0') + ':00')
 export function collisionLanes(items) {
@@ -62,19 +62,6 @@ export function weekGrid(start, events) {
         t(x.state || 'Scheduled') +
         '</small></a>'
     }
-    const time = clock().slice(11, 16)
-    const m = minutes(time)
-    if (day === today() && m >= first * 60 && m < last * 60)
-      cells +=
-        '<span class="timeLine" data-track="' +
-        mark(m) +
-        '" data-lane="' +
-        lane +
-        '"><span class="srOnly">' +
-        t('Now') +
-        ' · ' +
-        num(time) +
-        '</span></span>'
     col += count
   }
   return (

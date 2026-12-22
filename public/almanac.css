@@ -483,23 +483,6 @@
   background: var(--wash);
   border-radius: 8px;
 }
-/* Keep the live marker in the gutter, clear of the class title. */
-.timeLine {
-  width: 8px;
-  height: 1px;
-  justify-self: start;
-  position: relative;
-  pointer-events: none;
-}
-.timeLine::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: -2px;
-  top: -6px;
-  border-block: 6px solid transparent;
-  border-inline-start: 10px solid var(--accent);
-  filter: drop-shadow(0 0 1px var(--surface));
-}
 .period {
   border-inline-start: 3px solid var(--course);
   background: color-mix(in srgb, var(--course) 10%, var(--surface));
