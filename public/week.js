@@ -28,7 +28,9 @@ export function weekGrid(start, events) {
     const count = Math.max(1, ...placed.map((x) => x.lane + 1))
     const lane = col + ' / span ' + count
     cells +=
-      '<strong data-track="1" data-lane="' +
+      '<strong ' +
+      (day === today() ? 'aria-current="date" ' : '') +
+      'data-track="1" data-lane="' +
       lane +
       '">' +
       num(format(day, cal(), s.lang, 'latn', { weekday: 'short', day: 'numeric', month: 'short' })) +
@@ -60,9 +62,19 @@ export function weekGrid(start, events) {
         t(x.state || 'Scheduled') +
         '</small></a>'
     }
-    const m = minutes(clock().slice(11, 16))
+    const time = clock().slice(11, 16)
+    const m = minutes(time)
     if (day === today() && m >= first * 60 && m < last * 60)
-      cells += '<i class="timeLine" data-track="' + mark(m) + '" data-lane="' + lane + '"></i>'
+      cells +=
+        '<span class="timeLine" data-track="' +
+        mark(m) +
+        '" data-lane="' +
+        lane +
+        '"><span class="srOnly">' +
+        t('Now') +
+        ' · ' +
+        num(time) +
+        '</span></span>'
     col += count
   }
   return (
