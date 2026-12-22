@@ -1,0 +1,7 @@
+.build
+node_modules
+.local
+public/icons.js
+public/csv.js
+public/pdf*.mjs
+package-lock.json

@@ -1,0 +1,216 @@
+import { applyTimetable } from './timetable4051.js'
+import { applyIndex } from './index4051.js'
+import { Fault, ensure, revision, stale } from './store.js'
+import { change, manager, migrate, project, staff } from './academic.js'
+import { identity, login, register, throttle, matches } from './auth.js'
+import { intake } from './import.js'
+import { publicCalendar } from './calendar.js'
+import { roles } from '../public/model.js'
+const path = 'coursework-v2.json'
+export function handler(store, env) {
+  const config = {
+    admin: env.TEFL_ADMIN_PASSWORD,
+    key: new TextEncoder().encode(env.SESSION_SECRET || env.TEFL_ADMIN_PASSWORD),
+    origin: env.APP_ORIGIN || 'https://sru-tefl-board.vercel.app',
+  }
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'private,no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    try {
+      ensure(config.admin && config.key.length >= 32, 'Configuration unavailable', 503)
+      const post = req.method === 'POST'
+      ensure(post || req.method === 'GET', 'Unsupported method', 405)
+      const hook = post && req.headers['x-telegram-bot-api-secret-token'] !== undefined
+      if (hook)
+        ensure(
+          matches(req.headers['x-telegram-bot-api-secret-token'], env.TELEGRAM_WEBHOOK_SECRET),
+          'Forbidden',
+          403,
+        )
+      if (post && !hook)
+        ensure(
+          req.headers.origin === config.origin &&
+            req.headers['x-tefl'] === '1' &&
+            req.headers['content-type']?.split(';')[0] === 'application/json',
+          'Forbidden',
+          403,
+        )
+      const b = post ? req.body || {} : {}
+      ensure(JSON.stringify(b).length < 400000, 'Request too large', 413)
+      const { action, id, version } = b
+      const cookie = (token) =>
+        res.setHeader(
+          'Set-Cookie',
+          '__Host-tefl=' +
+            token +
+            '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=' +
+            (token ? 28800 : 0),
+        )
+      if (!hook && action === 'logout') {
+        cookie('')
+        return res.json({ ok: true })
+      }
+      if (['register', 'login'].includes(action))
+        throttle(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'local')
+      const { data, etag } = await store.read(path)
+      const db = applyTimetable(applyIndex(migrate(data ?? (await store.read('coursework.json')).data)))
+      if (!post && new URL(req.url, config.origin).searchParams.get('calendar') === '1') {
+        if (env.PUBLIC_CALENDAR !== 'true')
+          return res.status(404).json({ error: 'Subscription disabled' })
+        res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
+        res.setHeader('Content-Disposition', 'inline; filename="tefl.ics"')
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
+        return res.end(publicCalendar(db))
+      }
+      const u = await identity(db, req.headers.cookie, config)
+      const persist = async () => {
+        db.version = revision()
+        await store.write(path, db, etag)
+      }
+      if (hook) {
+        const m = b.message || b.edited_message || b.channel_post || b.edited_channel_post
+        if (!m || !(m.text || m.caption)) return res.json({ ok: true, ignored: true })
+        const text = m.text || m.caption
+        const code = text.split('|')[1]
+        const semester = db.records.find((x) => x.type === 'Semester' && x.active)?.id
+        const course = db.records.find(
+          (x) => x.type === 'Course' && x.code && x.code === code && x.semester === semester,
+        )?.id
+        const q = intake(
+          db,
+          { role: 'Administrator', name: 'telegram' },
+          {
+            text,
+            chat: String(m.chat.id),
+            sender: String(m.sender_chat?.id ?? m.from?.id),
+            message: String(m.message_id),
+            thread: String(m.message_thread_id || ''),
+            course,
+            attachment: m.document?.file_name || (!m.text || m.forward_origin ? 'Manual review' : ''),
+          },
+          true,
+        )
+        db.telegram = { received: new Date().toISOString(), status: q.state }
+        await persist()
+        return res.json({ ok: true, status: q.state })
+      }
+      if (action === 'register' || action === 'login') {
+        if (action === 'register') {
+          ensure(env.ALLOW_REGISTRATION === 'true', 'Registration disabled', 403)
+          await register(db, b.username, b.password)
+          await persist()
+        }
+        cookie(await login(db, b.username, b.password, config))
+        return res.json({ ok: true })
+      }
+      if (action === 'probe') {
+        ensure(u.role === 'Superadmin', 'Forbidden', 403)
+        return res.json({ received: db.telegram?.received, configured: !!env.TELEGRAM_WEBHOOK_SECRET })
+      }
+      if (action === 'personal') {
+        ensure(u.name, 'Sign in', 401)
+        const key = 'personal/' + u.name + '.json'
+        const current = await store.read(key)
+        if (b.profile) {
+          ensure(b.profile.p && b.profile.prefs && b.profile.filters, 'Invalid backup')
+          ensure((current.data?.version || 'empty') === version, 'Sync conflict', 409)
+          ensure(typeof b.profile === 'object' && !Array.isArray(b.profile))
+          const next = { profile: b.profile, version: revision(), at: new Date().toISOString() }
+          await store.write(key, next, current.etag)
+          return res.json(next)
+        }
+        return res.json(current.data || { version: 'empty' })
+      }
+      if (post) {
+        ensure(staff(u), 'Sign in as an administrator', u.name ? 403 : 401)
+        if (db.version !== version) throw stale()
+        if (action === 'batch') {
+          ensure(
+            Array.isArray(b.ids) &&
+              b.ids.length > 0 &&
+              b.ids.length <= 40 &&
+              ['archive', 'restore'].includes(b.operation),
+          )
+          for (const id of new Set(b.ids)) change(db, u, { id, action: b.operation, item: undefined })
+        } else if (action === 'drafts') {
+          ensure(Array.isArray(b.rows) && b.rows.length > 0 && b.rows.length <= 40)
+          for (const item of b.rows) {
+            ensure(
+              ['Course', 'Announcement', 'Session', 'Work', 'Material', 'Presentation'].includes(
+                item?.type,
+              ),
+            )
+            change(db, u, { item: { ...item, publication: 'Draft' } })
+          }
+        } else if (['save', 'archive', 'restore', 'revert', 'delete'].includes(action))
+          change(db, u, { ...b, action: action === 'delete' ? 'archive' : action })
+        else if (action === 'permissions') {
+          ensure(u.role === 'Superadmin', 'Forbidden', 403)
+          const user = db.users.find((y) => y.name === b.name)
+          ensure(
+            user &&
+              roles.includes(b.role) &&
+              Array.isArray(b.courses) &&
+              b.courses.every((c) => db.records.some((x) => x.type === 'Course' && x.id === c)),
+          )
+          const fields = {
+            role: b.role,
+            courses: b.courses,
+            morg: b.morg === true,
+            disabled: b.disabled === true,
+          }
+          db.audit ??= []
+          db.audit.unshift({
+            name: user.name,
+            actor: u.name,
+            at: new Date().toISOString(),
+            before: { role: user.role, courses: user.courses, morg: user.morg, disabled: user.disabled },
+            after: fields,
+          })
+          Object.assign(user, fields, { epoch: revision() })
+        } else if (action === 'import') {
+          ensure(Array.isArray(b.messages) && b.messages.length > 0 && b.messages.length <= 40)
+          for (const m of b.messages) intake(db, u, m)
+        } else if (action === 'review') {
+          const q = db.queue.find((q) => q.id === id)
+          ensure(
+            q && (manager(u) || (!q.outsideScope && u.courses.includes(q.course))),
+            'Forbidden',
+            403,
+          )
+          ensure(
+            ['Rejected', 'Duplicate', 'Clarify', 'Approved'].includes(b.state) &&
+              !['Approved', 'Published'].includes(q.state),
+          )
+          if (b.state === 'Approved') {
+            ensure(
+              ['Work', 'Announcement', 'Material', 'Presentation', 'Session'].includes(b.item?.type),
+            )
+            q.record = change(db, u, { id: b.merge, item: b.item }).id
+          }
+          q.state = b.state
+          q.reviewer = u.name
+          q.reviewed = new Date().toISOString()
+        } else throw new Fault('Unsupported operation')
+        await persist()
+      }
+      const view = project(db, u)
+      return res.json({
+        ...view,
+        lastDelivery: u.role === 'Superadmin' ? db.telegram : undefined,
+        calendar: env.PUBLIC_CALENDAR === 'true',
+        registration: env.ALLOW_REGISTRATION === 'true',
+        webhook: u.role === 'Superadmin' && !!env.TELEGRAM_WEBHOOK_SECRET,
+        audit: u.role === 'Superadmin' ? db.audit || [] : [],
+      })
+    } catch (err) {
+      const failure =
+        err instanceof Fault
+          ? err
+          : err.name === 'ZodError'
+            ? new Fault('Invalid import')
+            : new Fault('Service unavailable. Retry.', 503)
+      return res.status(failure.status).json({ error: failure.message })
+    }
+  }
+}

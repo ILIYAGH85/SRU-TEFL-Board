@@ -1,0 +1,33 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vercel/blob": "3.0.0",
+    "bcryptjs": "3.0.3",
+    "jose": "6.3.1",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  },
+  "scripts": {
+    "test": "TZ=America/Chicago node --test test/*.test.js",
+    "e2e": "node test/browser.js",
+    "dev": "node local.js",
+    "lint": "eslint public server api test local.js build.js vendor.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node build.js",
+    "postinstall": "node vendor.js",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && WEBROOT=.build/public npm run e2e"
+  }
+}

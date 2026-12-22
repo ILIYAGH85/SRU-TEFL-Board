@@ -1,0 +1,11 @@
+NEXT CLASS
+French I
+Today ·
+08:00 – 10:00
+Timetable
+Starts in 32 minutes
+French I · start time awaiting confirmation [
+  [ '08:00', 39.25, 20.578125 ],
+  [ '10:00', 35.578125, 20.578125 ],
+  [ '13:30', 24.765625, 41.15625 ]
+]

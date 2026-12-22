@@ -1,0 +1,60 @@
+
+> check
+> npm run lint && npm run typecheck && npm test && npm run build && WEBROOT=.build/public npm run e2e
+
+
+> lint
+> eslint public server api test local.js build.js vendor.js
+
+
+> typecheck
+> tsc -p tsconfig.json
+
+
+> test
+> TZ=America/Chicago node --test test/*.test.js
+
+✔ HTTP permissions, independent account sync, concurrency, imports, history and rollback (2169.578586ms)
+✔ Webhook authorization, structured publication, duplicate delivery and draft imports (46.098032ms)
+✔ R01 proposed times do not drive countdowns, feeds or alarms (21.763947ms)
+✔ R02 V05 closure, duplicate, explicit exception, next Tuesday and isolated scope (1.763395ms)
+✔ R03 online cancellation cannot settle unknown mode or cancel an in-person session (0.527905ms)
+✔ R07 midnight, date-only, tentative, personal progress and overdue are exclusive (1.101879ms)
+✔ Y course administrator cannot publish verified closures (0.958564ms)
+✔ D E: no invented times or deadlines (4.504452ms)
+✔ F: extension changes reminder and preserves evidence (16.952132ms)
+✔ G H I J K: corrections, repeats, source scope and review (5.450185ms)
+✔ L M: one Monday cancellation, move, holiday and next class (1.950697ms)
+✔ N O: Tehran, Persian leap year, Nowruz and Saturday (3.192736ms)
+✔ P Y: private scope and least privilege (1.044913ms)
+✔ Q R W: migration, archive, restore, semester rollover (0.846134ms)
+✔ Single and future series edits retain history and recurrence boundaries (1.423974ms)
+✔ X: a public Telegram permalink is permitted, invitation links are blocked (0.738141ms)
+✔ Web calendar lines fold by UTF-8 byte count and exact times use UTC (1.436122ms)
+✔ Manual export preserves unconfirmed dates without alarms, feed stays confirmed only (0.915979ms)
+✔ 4051 import preserves IDs, corrects course and dates, keeps sources separate from personal data (10.35464ms)
+✔ 4051 import skips unrelated boards and preserves newer staff edits (4.902821ms)
+✔ 4051 timetable: six courses, seven sessions, 810 minutes, one cancellation (13.149416ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3176.474458
+
+> build
+> node build.js
+
+main.js 130671 40627 gzip
+index.html 777 415 gzip
+style.css 22151 5914 gzip
+crystal.css 9931 3252 gzip
+sw.js 1398 603 gzip
+
+> e2e
+> node test/browser.js
+
+Local mobile metrics { LCP: 588, CLS: 0.06582278481012659 }
+Axe [["Home",[]],["Admin",[]],["Dark RTL Home",[]],["Dark RTL coursework",[]]] Overflow [] Errors []

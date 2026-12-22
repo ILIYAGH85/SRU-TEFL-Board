@@ -1,0 +1,116 @@
+{
+  "browser": "156.0.8078.79",
+  "network": "loopback, unthrottled CPU, emulated viewport, synthetic guest",
+  "runs": [
+    {
+      "width": 390,
+      "cache": "cold",
+      "cls": 0.05951388888888889,
+      "lcp": 552,
+      "longTasks": 2,
+      "interaction": 54
+    },
+    {
+      "width": 390,
+      "cache": "warm",
+      "cls": 0.05951388888888889,
+      "lcp": 204,
+      "longTasks": 1,
+      "interaction": 41
+    },
+    {
+      "width": 390,
+      "cache": "cold",
+      "cls": 0.05951388888888889,
+      "lcp": 508,
+      "longTasks": 2,
+      "interaction": 42
+    },
+    {
+      "width": 390,
+      "cache": "warm",
+      "cls": 0.05951388888888889,
+      "lcp": 164,
+      "longTasks": 0,
+      "interaction": 60
+    },
+    {
+      "width": 390,
+      "cache": "cold",
+      "cls": 0.05951388888888889,
+      "lcp": 540,
+      "longTasks": 2,
+      "interaction": 50
+    },
+    {
+      "width": 390,
+      "cache": "warm",
+      "cls": 0.05951388888888889,
+      "lcp": 208,
+      "longTasks": 1,
+      "interaction": 53
+    },
+    {
+      "width": 1440,
+      "cache": "cold",
+      "cls": 0.036417824074074075,
+      "lcp": 552,
+      "longTasks": 2,
+      "interaction": 48
+    },
+    {
+      "width": 1440,
+      "cache": "warm",
+      "cls": 0,
+      "lcp": 248,
+      "longTasks": 1,
+      "interaction": 50
+    },
+    {
+      "width": 1440,
+      "cache": "cold",
+      "cls": 0.036417824074074075,
+      "lcp": 516,
+      "longTasks": 2,
+      "interaction": 70
+    },
+    {
+      "width": 1440,
+      "cache": "warm",
+      "cls": 0.036417824074074075,
+      "lcp": 328,
+      "longTasks": 2,
+      "interaction": 92
+    },
+    {
+      "width": 1440,
+      "cache": "cold",
+      "cls": 0.036417824074074075,
+      "lcp": 980,
+      "longTasks": 2,
+      "interaction": 43
+    },
+    {
+      "width": 1440,
+      "cache": "warm",
+      "cls": 0.036417824074074075,
+      "lcp": 192,
+      "longTasks": 0,
+      "interaction": 50
+    }
+  ],
+  "enhanced": {
+    "opaque": false,
+    "frames": 626,
+    "over25": 0,
+    "longTasks": 1,
+    "selected": "Open"
+  },
+  "solid": {
+    "opaque": true,
+    "frames": 625,
+    "over25": 1,
+    "longTasks": 0,
+    "selected": "Open"
+  }
+}
