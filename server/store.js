@@ -1,4 +1,4 @@
-import { get, put } from '@vercel/blob'
+import { BlobPreconditionFailedError, get, head, put } from '@vercel/blob'
 import { randomUUID } from 'node:crypto'
 export class Fault extends Error {
   constructor(message, status = 400) {
@@ -10,6 +10,14 @@ export function ensure(value, message = 'Invalid record', status = 400) {
   if (!value) throw new Fault(message, status)
 }
 export const stale = () => new Fault('Changed elsewhere. Reload before saving.', 409)
+// A private download can carry a weak HTTP tag while Blob's write API
+// expects its strong storage tag. Never substitute a newer revision.
+export async function writeTag(key, etag, metadata = head) {
+  if (!etag?.startsWith('W/')) return etag
+  const current = await metadata(key)
+  if (!current.etag || 'W/' + current.etag !== etag) throw stale()
+  return current.etag
+}
 export const store = {
   async read(key) {
     const file = await get(key, { access: 'private', useCache: false })
@@ -19,15 +27,17 @@ export const store = {
     const text = JSON.stringify(data)
     ensure(Buffer.byteLength(text) < 3000000, 'Storage limit reached', 413)
     try {
+      const ifMatch = await writeTag(key, etag)
       await put(key, text, {
         access: 'private',
         contentType: 'application/json',
         addRandomSuffix: false,
-        allowOverwrite: !!etag,
-        ...(etag ? { ifMatch: etag } : {}),
+        allowOverwrite: !!ifMatch,
+        ...(ifMatch ? { ifMatch } : {}),
       })
     } catch (e) {
-      if (/Precondition|AlreadyExists|Conflict/.test(e.name)) throw stale()
+      if (e instanceof BlobPreconditionFailedError || /AlreadyExists|Conflict/.test(e.name))
+        throw stale()
       throw e
     }
   },
