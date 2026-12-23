@@ -10,6 +10,10 @@ export const envelope = z.object({
   message: z.string().max(80).optional(),
   course: z.string().max(80).optional(),
   attachment: z.string().max(180).optional(),
+  fileId: z.string().max(512).optional(),
+  fileUniqueId: z.string().max(128).optional(),
+  fileSize: z.number().int().nonnegative().optional(),
+  mimeType: z.string().max(128).optional(),
 })
 const aliases = {
   'Applied Linguistics': 'زبانشناسی کاربردی|زبان شناسی کاربردی',
@@ -22,6 +26,7 @@ const aliases = {
 export function intake(db, u, raw, verified = false) {
   const m = envelope.parse(raw),
     text = norm(m.text)
+  if (!verified) { delete m.fileId; delete m.fileUniqueId; delete m.fileSize; delete m.mimeType }
   const sources = db.records.filter(
     (x) =>
       x.type === 'Source' &&
@@ -44,7 +49,7 @@ export function intake(db, u, raw, verified = false) {
   const course = c?.id || ''
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
   const src = sources.find((x) => x.sender === m.sender && x.course === course && x.semester === active?.id) || sources.find((x) => x.sender === '*' && x.course === course && x.semester === active?.id)
-  const replay = m.message && m.chat && db.queue.find((q) => !q.chatmateKey && q.chat === m.chat && q.message === m.message && norm(q.text) === text && (q.attachment || '') === (m.attachment || ''))
+  const replay = m.message && m.chat && db.queue.find((q) => !q.chatmateKey && q.chat === m.chat && q.message === m.message && norm(q.text) === text && (q.attachment || '') === (m.attachment || '') && (q.fileUniqueId || '') === (m.fileUniqueId || ''))
   if (replay) return replay
   const same = db.queue.find(
     (q) => !q.chatmateKey && !m.attachment && !q.attachment && q.semester === active?.id && q.course === course && norm(q.text) === text,
