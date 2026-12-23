@@ -28,7 +28,12 @@ export function handler(store, env) {
           'Forbidden',
           403,
         )
-      if (post && !hook)
+      const nexus = post && !hook && req.headers['x-nexus-token'] !== undefined
+      if (nexus) {
+        ensure(typeof env.NEXUS_REVIEW_TOKEN === 'string' && env.NEXUS_REVIEW_TOKEN.length >= 32 && matches(req.headers['x-nexus-token'], env.NEXUS_REVIEW_TOKEN), 'Forbidden', 403)
+        ensure(req.headers['content-type']?.split(';')[0] === 'application/json', 'JSON required', 415)
+      }
+      if (post && !hook && !nexus)
         ensure(
           req.headers.origin === config.origin &&
             req.headers['x-tefl'] === '1' &&
@@ -39,6 +44,7 @@ export function handler(store, env) {
       const b = post ? req.body || {} : {}
       ensure(JSON.stringify(b).length < 400000, 'Request too large', 413)
       const { action, id, version } = b
+      if (nexus) ensure(['nexusQueue', 'nexusFile', 'nexusPdf', 'review', 'reviewBatch'].includes(action), 'Forbidden', 403)
       const cookie = (token) =>
         res.setHeader(
           'Set-Cookie',
@@ -64,20 +70,85 @@ export function handler(store, env) {
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
         return res.end(publicCalendar(db))
       }
-      const u = await identity(db, req.headers.cookie, config)
+      const u = nexus ? { role: 'Administrator', name: 'Felix', morg: false, courses: [] } : await identity(db, req.headers.cookie, config)
+      const nexusScope = (q) => q.chat === '-1003081974531' && ['101','102','103','105','106','492'].includes(q.thread) && !q.outsideScope && q.proposal?.visibility !== 'Morg'
+      if (nexus && ['nexusFile', 'nexusPdf'].includes(action)) {
+        const q = db.queue.find((x) => x.id === id && nexusScope(x))
+        ensure(q?.fileId && q.verified, 'Attachment unavailable', 404)
+        ensure(typeof env.TELEGRAM_BOT_TOKEN === 'string' && /^\d+:[A-Za-z0-9_-]+$/.test(env.TELEGRAM_BOT_TOKEN), 'File retrieval not configured', 503)
+        const limit = 4 * 1024 * 1024
+        ensure(!q.fileSize || q.fileSize <= limit, 'Attachment exceeds retrieval limit', 413)
+        const base = 'https://api.telegram.org/'
+        const info = await fetch(base + 'bot' + env.TELEGRAM_BOT_TOKEN + '/getFile', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file_id: q.fileId }), signal: AbortSignal.timeout(10000), redirect: 'error',
+        }).catch(() => null)
+        ensure(info?.ok, 'Telegram file lookup failed', 502)
+        const meta = await info.json()
+        const filePath = meta.result?.file_path
+        ensure(meta.ok && typeof filePath === 'string' && /^[A-Za-z0-9_./-]+$/.test(filePath) && !filePath.split('/').includes('..'), 'Invalid file response', 502)
+        ensure(!meta.result.file_size || meta.result.file_size <= limit, 'Attachment exceeds retrieval limit', 413)
+        const file = await fetch(base + 'file/bot' + env.TELEGRAM_BOT_TOKEN + '/' + filePath, { signal: AbortSignal.timeout(15000), redirect: 'error' }).catch(() => null)
+        ensure(file?.ok && file.body, 'Telegram download failed', 502)
+        const reader = file.body.getReader()
+        const chunks = []
+        let size = 0
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          size += value.byteLength
+          if (size > limit) { await reader.cancel(); throw new Fault('Attachment exceeds retrieval limit', 413) }
+          chunks.push(Buffer.from(value))
+        }
+        if (action === 'nexusPdf') {
+          const bytes = Buffer.concat(chunks)
+          ensure(bytes.subarray(0, 5).toString() === '%PDF-', 'Not a PDF', 415)
+          const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+          // Named import so Vercel's file tracing bundles the worker.
+          await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
+          const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, disableFontFace: true })
+          try {
+            const pdf = await task.promise
+            const start = Number.isSafeInteger(b.start) && b.start > 0 ? b.start : 1
+            const pages = []
+            for (let n = start; n <= Math.min(pdf.numPages, start + 9); n++) {
+              const page = await pdf.getPage(n)
+              const content = await page.getTextContent()
+              const text = content.items.map((item) => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim()
+              pages.push({ page: n, text: text.slice(0, 30000), truncated: text.length > 30000, needsVisualReview: !text })
+              page.cleanup()
+            }
+            return res.json({ id, totalPages: pdf.numPages, pages, nextPage: start + pages.length <= pdf.numPages ? start + pages.length : null })
+          } finally { await task.destroy() }
+        }
+        res.setHeader('Content-Type', 'application/octet-stream')
+        res.setHeader('Content-Disposition', 'attachment; filename="telegram-attachment"')
+        return res.end(Buffer.concat(chunks))
+      }
+      if (nexus && action === 'nexusQueue') {
+        const offset = Number.isSafeInteger(b.offset) && b.offset >= 0 ? b.offset : 0
+        const queue = db.queue.filter(nexusScope)
+        return res.json({ version: db.version, total: queue.length, queue: queue.slice(offset, offset + 40), courses: db.records.filter((x) => x.type === 'Course' && !x.archived && x.visibility !== 'Morg').map(({id,title,semester}) => ({id,title,semester})) })
+      }
       const persist = async () => {
         db.version = revision()
         await store.write(path, db, etag)
       }
       if (hook) {
         const m = b.message || b.edited_message || b.channel_post || b.edited_channel_post
-        if (!m || !(m.text || m.caption)) return res.json({ ok: true, ignored: true })
-        const text = m.text || m.caption
+        if (!m || !m.chat || m.from?.is_bot || m.sender_chat || !(m.text || m.caption || m.document || m.photo)) return res.json({ ok: true, ignored: true })
+        const text = m.text || m.caption || m.document?.file_name || 'Photo attachment'
+        if (/^\s*\//.test(text) || !text.trim()) return res.json({ ok: true, ignored: true })
+        const chat = String(m.chat.id), thread = String(m.message_thread_id || ''), sender = String(m.from?.id || '')
+        const registered = db.records.some((x) => x.type === 'Source' && !x.archived && x.enabled && x.chat === chat && (x.thread || '') === thread && (x.sender === sender || (x.sender === '*' && !x.automatic && x.authority === 'Unverified')))
+        if (!registered) return res.json({ ok: true, ignored: true })
+        if (chat === '-1003081974531' && thread === '106' && !/^application\/(pdf|msword|vnd\.(ms-|openxmlformats-))/.test(m.document?.mime_type || '') && !/assignment|deadline|class|exam|chapter|homework|professor|cancel|submit|تمرین|تکلیف|کلاس|استاد|امتحان|آزمون|تعطیل|ارسال|فصل|مهلت|تحویل/i.test(text)) return res.json({ ok: true, ignored: true })
         const code = text.split('|')[1]
         const semester = db.records.find((x) => x.type === 'Semester' && x.active)?.id
         const course = db.records.find(
           (x) => x.type === 'Course' && x.code && x.code === code && x.semester === semester,
         )?.id
+        const file = m.document || m.photo?.at(-1)
         const q = intake(
           db,
           { role: 'Administrator', name: 'telegram' },
@@ -88,7 +159,11 @@ export function handler(store, env) {
             message: String(m.message_id),
             thread: String(m.message_thread_id || ''),
             course,
-            attachment: m.document?.file_name || (!m.text || m.forward_origin ? 'Manual review' : ''),
+            attachment: m.document?.file_name?.slice(0, 180) || (m.photo ? 'Photo attachment' : m.forward_origin ? 'Manual review' : ''),
+            fileId: file?.file_id,
+            fileUniqueId: file?.file_unique_id,
+            fileSize: file?.file_size,
+            mimeType: m.document?.mime_type || (m.photo ? 'image/jpeg' : undefined),
           },
           true,
         )
@@ -104,6 +179,23 @@ export function handler(store, env) {
         }
         cookie(await login(db, b.username, b.password, config))
         return res.json({ ok: true })
+      }
+      if (action === 'configureNexus') {
+        ensure(u.role === 'Superadmin', 'Forbidden', 403)
+        if (db.version !== version) throw stale()
+        const semester = db.records.find((x) => x.type === 'Semester' && x.active)
+        ensure(semester, 'No active semester')
+        const mapping = { '101': 'Fiction', '102': 'Applied Linguistics', '103': 'Psychology II', '492': 'French', '105': 'Announcements', '106': 'Chit chat' }
+        const sources = []
+        for (const [thread, title] of Object.entries(mapping)) {
+          const course = db.records.find((x) => x.type === 'Course' && x.semester === semester.id && !x.archived && x.title === title)
+          ensure(course || ['105', '106'].includes(thread), 'Missing course: ' + title)
+          const courseId = ['105', '106'].includes(thread) ? '' : course.id
+          const existing = db.records.find((x) => x.type === 'Source' && !x.archived && x.chat === '-1003081974531' && x.thread === thread && x.sender === '*' && x.semester === semester.id && x.course === courseId)
+          sources.push(change(db, u, { id: existing?.id, item: { type: 'Source', title: 'Nexus · ' + title, semester: semester.id, course: courseId, chat: '-1003081974531', thread, sender: '*', authority: 'Unverified', allowed: 'Announcement', enabled: true, automatic: false } }))
+        }
+        await persist()
+        return res.json({ ok: true, version: db.version, sources })
       }
       if (action === 'probe') {
         ensure(u.role === 'Superadmin', 'Forbidden', 403)
@@ -177,6 +269,32 @@ export function handler(store, env) {
         } else if (action === 'import') {
           ensure(Array.isArray(b.messages) && b.messages.length > 0 && b.messages.length <= 40)
           for (const m of b.messages) intake(db, u, m)
+        } else if (action === 'reviewBatch') {
+          ensure(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= 40 && ['Rejected','Duplicate','Clarify','Conflict','Pending'].includes(b.state), 'Invalid review batch')
+          for (const key of new Set(b.ids)) {
+            const q = db.queue.find((x) => x.id === key)
+            ensure(q && !['Approved','Published'].includes(q.state) && (nexus ? nexusScope(q) : manager(u) || (!q.outsideScope && u.courses.includes(q.course))), 'Forbidden', 403)
+            q.reviewHistory ??= []
+            q.reviewHistory.push({ from: q.state, to: b.state, actor: u.name, at: new Date().toISOString() })
+            q.state = b.state
+            if (b.state === 'Pending') q.conflict = false
+            q.reviewer = u.name
+            q.reviewed = new Date().toISOString()
+          }
+        } else if (action === 'reviewUndo') {
+          ensure(manager(u) && !nexus, 'Forbidden', 403)
+          const q = db.queue.find((x) => x.id === id)
+          ensure(q?.state === 'Approved' && q.record && q.reviewed, 'No reversible approval')
+          const record = db.records.find((x) => x.id === q.record)
+          const latest = db.history.find((x) => x.id === q.record)
+          ensure(record && latest && latest.actor === q.reviewer && latest.at <= q.reviewed && record.updated === latest.at && latest.at >= (q.approvalAt || q.reviewed) && !latest.before, 'Record changed or merged; manual correction required', 409)
+          change(db, u, { id: q.record, action: 'archive', item: undefined })
+          q.reviewHistory ??= []
+          q.reviewHistory.push({ from: q.state, to: 'Pending', actor: u.name, at: new Date().toISOString() })
+          q.state = 'Pending'
+          q.record = undefined
+          q.reviewer = u.name
+          q.reviewed = new Date().toISOString()
         } else if (action === 'review') {
           const q = db.queue.find((q) => q.id === id)
           ensure(
@@ -185,22 +303,32 @@ export function handler(store, env) {
             403,
           )
           ensure(
-            ['Rejected', 'Duplicate', 'Clarify', 'Approved'].includes(b.state) &&
+            ['Pending', 'Rejected', 'Duplicate', 'Clarify', 'Conflict', 'Approved'].includes(b.state) &&
               !['Approved', 'Published'].includes(q.state),
           )
+          if (nexus) {
+            ensure(nexusScope(q) && !b.merge, 'Forbidden', 403)
+            if (b.state === 'Approved') ensure(b.item?.visibility === 'Public' && b.item?.semester === q.semester && (b.item?.course === q.course || (['105','106'].includes(q.thread) && db.records.some((x) => x.type === 'Course' && x.id === b.item?.course && x.semester === q.semester && !x.archived && x.visibility !== 'Morg'))), 'Outside review scope', 403)
+          }
           if (b.state === 'Approved') {
             ensure(
               ['Work', 'Announcement', 'Material', 'Presentation', 'Session'].includes(b.item?.type),
             )
-            q.record = change(db, u, { id: b.merge, item: b.item }).id
+            const approved = change(db, u, { id: b.merge, item: b.item })
+            q.record = approved.id
+            q.approvalAt = approved.updated
           }
+          q.reviewHistory ??= []
+          q.reviewHistory.push({ from: q.state, to: b.state, actor: u.name, at: new Date().toISOString() })
           q.state = b.state
+          if (b.state === 'Pending') q.conflict = false
           q.reviewer = u.name
           q.reviewed = new Date().toISOString()
         } else throw new Fault('Unsupported operation')
         await persist()
       }
       if (importStage) importStage = 'respond'
+      if (nexus) return res.json({ ok: true, version: db.version, item: db.queue.find((q) => q.id === id && nexusScope(q)) })
       const view = project(db, u)
       return res.json({
         ...view,

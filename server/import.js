@@ -10,6 +10,10 @@ export const envelope = z.object({
   message: z.string().max(80).optional(),
   course: z.string().max(80).optional(),
   attachment: z.string().max(180).optional(),
+  fileId: z.string().max(512).optional(),
+  fileUniqueId: z.string().max(128).optional(),
+  fileSize: z.number().int().nonnegative().optional(),
+  mimeType: z.string().max(128).optional(),
 })
 const aliases = {
   'Applied Linguistics': 'زبانشناسی کاربردی|زبان شناسی کاربردی',
@@ -22,13 +26,14 @@ const aliases = {
 export function intake(db, u, raw, verified = false) {
   const m = envelope.parse(raw),
     text = norm(m.text)
+  if (!verified) { delete m.fileId; delete m.fileUniqueId; delete m.fileSize; delete m.mimeType }
   const sources = db.records.filter(
     (x) =>
       x.type === 'Source' &&
       !x.archived &&
       x.enabled &&
       x.chat === m.chat &&
-      x.sender === m.sender &&
+      (x.sender === m.sender || (x.sender === '*' && !x.automatic && x.authority === 'Unverified')) &&
       (x.thread || '') === (m.thread || ''),
   )
   if (verified) ensure(sources.length, 'Unauthorized source', 403)
@@ -39,14 +44,18 @@ export function intake(db, u, raw, verified = false) {
       (v) => norm(v) && text.includes(norm(v)),
     ),
   )
-  const c = list.find((x) => x.id === m.course) || (detected.length === 1 ? detected[0] : null)
+  const mapped = [...new Set(sources.filter((x) => x.semester === active?.id && x.course).map((x) => x.course))]
+  const c = (verified && mapped.length === 1 ? list.find((x) => x.id === mapped[0]) : null) || list.find((x) => x.id === m.course) || (detected.length === 1 ? detected[0] : null)
   const course = c?.id || ''
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
-  const src = sources.find((x) => x.course === course && x.semester === active?.id)
+  const src = sources.find((x) => x.sender === m.sender && x.course === course && x.semester === active?.id) || sources.find((x) => x.sender === '*' && x.course === course && x.semester === active?.id) || sources.find((x) => !x.course && !x.automatic && x.semester === active?.id)
+  const replay = m.message && m.chat && db.queue.find((q) => !q.chatmateKey && q.chat === m.chat && q.message === m.message && norm(q.text) === text && (q.attachment || '') === (m.attachment || '') && (q.fileUniqueId || '') === (m.fileUniqueId || ''))
+  if (replay) return replay
   const same = db.queue.find(
-    (q) => !q.chatmateKey && q.semester === active?.id && q.course === course && norm(q.text) === text,
+    (q) => !q.chatmateKey && !m.attachment && !q.attachment && q.semester === active?.id && q.course === course && norm(q.text) === text,
   )
   if (same) {
+    if (m.message && m.chat && same.references?.some((r) => r.chat === m.chat && r.message === m.message)) return same
     same.duplicates++
     if (m.message && m.chat && same.message !== m.message) {
       same.references ??= []
@@ -132,6 +141,7 @@ export function intake(db, u, raw, verified = false) {
     c &&
     c.publication === 'Published' &&
     src?.automatic &&
+    (!m.course || m.course === c.id) &&
     ['Official', 'Representative'].includes(src.authority) &&
     src.allowed === type &&
     structured &&

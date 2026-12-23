@@ -364,21 +364,35 @@ export function users() {
     )
   )
 }
+let reviewSection = 'Pending'
+let reviewQuery = ''
+let reviewPage = 0
+const reviewPageSize = 20
+const reviewBucket = (q) => q.state === 'Published' ? 'Approved' : q.state === 'Pending' && q.conflict ? 'Conflict' : q.state
 export function review() {
-  const entries = s.db.queue
+  const all = s.db.queue
+  const sections = ['Pending', 'Approved', 'Rejected', 'Duplicate', 'Clarify', 'Conflict']
+  const matches = all.filter((q) => reviewBucket(q) === reviewSection && [q.text, q.proposal.title, q.attachment, q.reviewer, caption(q.course)].some((v) => String(v || '').toLowerCase().includes(reviewQuery.toLowerCase())))
+  const pages = Math.max(1, Math.ceil(matches.length / reviewPageSize))
+  reviewPage = Math.min(reviewPage, pages - 1)
+  const entries = matches.slice(reviewPage * reviewPageSize, (reviewPage + 1) * reviewPageSize)
   return (
     title('Review', link('Import', 'Import', 'Upload')) +
+    row(sections.map((v) => button(t(v) + ' · ' + all.filter((q) => reviewBucket(q) === v).length, 'reviewSection', v, v === reviewSection ? 'primary' : 'border')).join('')) +
+    row(button(reviewQuery ? 'Search: ' + reviewQuery : 'Search review', 'reviewSearch', '', 'border'), button('Clear search', 'reviewClear', '', 'border')) +
+    row(button('Previous', 'reviewPage', '-1', 'border'), chip(String(reviewPage + 1) + ' / ' + pages + ' · ' + matches.length), button('Next', 'reviewPage', '1', 'border')) +
     chip(
-      t('Conflicting') + ' · ' + entries.filter((q) => q.conflict && q.state === 'Pending').length,
+      t('Conflicting') + ' · ' + all.filter((q) => q.conflict && q.state === 'Pending').length,
       'warn',
     ) +
     row(
-      chip(t('Pending') + ' · ' + entries.filter((q) => q.state === 'Pending').length),
-      chip(t('Duplicates') + ' · ' + entries.reduce((n, q) => n + q.duplicates, 0)),
+      chip(t('Duplicates') + ' · ' + all.reduce((n, q) => n + (q.duplicates || 0), 0)),
     ) +
+    (['Approved'].includes(reviewSection) ? '' : row(button('Reject selected', 'reviewBulk', 'Rejected', 'border'), button('Clarify selected', 'reviewBulk', 'Clarify', 'border'), button('Mark duplicate', 'reviewBulk', 'Duplicate', 'border'))) +
     list(entries, (q) =>
       panel(
         q.proposal.title,
+        (!['Approved', 'Published'].includes(q.state) ? '<label><input type="checkbox" data-review-select="' + esc(q.id) + '"> Select</label>' : '') +
         row(
           chip(q.state) +
             chip(q.authority) +
@@ -400,11 +414,11 @@ export function review() {
           (!['Approved', 'Published'].includes(q.state)
             ? '<div class="actions">' +
               button('Edit and approve', 'approve', q.id, 'primary') +
-              ['Clarify', 'Duplicate', 'Rejected']
+              ['Pending', 'Clarify', 'Duplicate', 'Rejected', 'Conflict'].filter((v) => v !== reviewBucket(q))
                 .map((v) => button(v, 'review', q.id + '|' + v))
                 .join('') +
               '</div>'
-            : ''),
+            : q.state === 'Approved' && manager() ? button('Undo approval', 'reviewUndo', q.id, 'border') : ''),
       ),
     )
   )
@@ -687,6 +701,21 @@ export async function adminAction(action, id) {
     const data = values($('dialog form'))
     $('#preview').innerHTML = comparison(data, pick(data.merge || edit.id))
   }
+  if (['reviewSection', 'reviewSearch', 'reviewClear', 'reviewPage'].includes(action)) {
+    if (action === 'reviewSection') { reviewSection = id; reviewPage = 0 }
+    if (action === 'reviewSearch') { const value = window.prompt('Search review items', reviewQuery); if (value === null) return; reviewQuery = value.trim().slice(0, 200); reviewPage = 0 }
+    if (action === 'reviewClear') { reviewQuery = ''; reviewPage = 0 }
+    if (action === 'reviewPage') reviewPage = Math.max(0, reviewPage + Number(id))
+    location.hash = 'Review'
+    window.dispatchEvent(new Event('hashchange'))
+    return
+  }
+  if (action === 'reviewBulk') {
+    const ids = [...document.querySelectorAll('[data-review-select]:checked')].map((el) => el.dataset.reviewSelect)
+    if (!ids.length || !confirm(t('Confirm change?'))) return
+    return request({ action: 'reviewBatch', ids, state: id, version: s.db.version })
+  }
+  if (action === 'reviewUndo' && confirm(t('Confirm change?'))) return request({ action, id, version: s.db.version })
   if (action === 'approve') {
     const q = s.db.queue.find((q) => q.id === id)
     editor(q.proposal.type, q.proposal, q.id)
