@@ -71,8 +71,13 @@ export function handler(store, env) {
       }
       if (hook) {
         const m = b.message || b.edited_message || b.channel_post || b.edited_channel_post
-        if (!m || !(m.text || m.caption)) return res.json({ ok: true, ignored: true })
-        const text = m.text || m.caption
+        if (!m || !m.chat || m.from?.is_bot || m.sender_chat || !(m.text || m.caption || m.document || m.photo)) return res.json({ ok: true, ignored: true })
+        const text = m.text || m.caption || m.document?.file_name || 'Photo attachment'
+        if (/^\s*\//.test(text) || !text.trim()) return res.json({ ok: true, ignored: true })
+        const chat = String(m.chat.id), thread = String(m.message_thread_id || ''), sender = String(m.from?.id || '')
+        const registered = db.records.some((x) => x.type === 'Source' && !x.archived && x.enabled && x.chat === chat && (x.thread || '') === thread && (x.sender === sender || (x.sender === '*' && !x.automatic && x.authority === 'Unverified')))
+        if (!registered) return res.json({ ok: true, ignored: true })
+        if (chat === '-1003081974531' && thread === '106' && !m.document && !m.photo && !/assignment|deadline|class|exam|chapter|homework|professor|cancel|submit|تمرین|تکلیف|کلاس|استاد|امتحان|آزمون|تعطیل|ارسال|فصل|مهلت|تحویل/i.test(text)) return res.json({ ok: true, ignored: true })
         const code = text.split('|')[1]
         const semester = db.records.find((x) => x.type === 'Semester' && x.active)?.id
         const course = db.records.find(
@@ -88,7 +93,7 @@ export function handler(store, env) {
             message: String(m.message_id),
             thread: String(m.message_thread_id || ''),
             course,
-            attachment: m.document?.file_name || (!m.text || m.forward_origin ? 'Manual review' : ''),
+            attachment: m.document?.file_name || (m.photo ? 'Photo attachment' : m.forward_origin ? 'Manual review' : ''),
           },
           true,
         )
@@ -185,7 +190,7 @@ export function handler(store, env) {
             403,
           )
           ensure(
-            ['Rejected', 'Duplicate', 'Clarify', 'Approved'].includes(b.state) &&
+            ['Pending', 'Rejected', 'Duplicate', 'Clarify', 'Conflict', 'Approved'].includes(b.state) &&
               !['Approved', 'Published'].includes(q.state),
           )
           if (b.state === 'Approved') {
@@ -194,7 +199,10 @@ export function handler(store, env) {
             )
             q.record = change(db, u, { id: b.merge, item: b.item }).id
           }
+          q.reviewHistory ??= []
+          q.reviewHistory.push({ from: q.state, to: b.state, actor: u.name, at: new Date().toISOString() })
           q.state = b.state
+          if (b.state === 'Pending') q.conflict = false
           q.reviewer = u.name
           q.reviewed = new Date().toISOString()
         } else throw new Fault('Unsupported operation')
