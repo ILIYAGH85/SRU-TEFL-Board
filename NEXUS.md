@@ -2,7 +2,8 @@
 
 Set in Vercel (Preview needs its own values and, ideally, its own Blob store):
 
-- TEFL_ADMIN_PASSWORD, SESSION_SECRET
+- TEFL_ADMIN_PASSWORD, SESSION_SECRET (SESSION_SECRET needs 32+ characters; without it
+  the admin password does, or every request returns 503)
 - TELEGRAM_WEBHOOK_SECRET
 - TELEGRAM_BOT_TOKEN (attachment and PDF retrieval)
 - NEXUS_REVIEW_TOKEN (32+ random characters, sent by Felix as X-Nexus-Token)
