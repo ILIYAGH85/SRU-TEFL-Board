@@ -44,7 +44,7 @@ export function handler(store, env) {
       const b = post ? req.body || {} : {}
       ensure(JSON.stringify(b).length < 400000, 'Request too large', 413)
       const { action, id, version } = b
-      if (nexus) ensure(['nexusQueue', 'nexusFile', 'nexusPdf', 'review'].includes(action), 'Forbidden', 403)
+      if (nexus) ensure(['nexusQueue', 'nexusFile', 'nexusPdf', 'review', 'reviewBatch'].includes(action), 'Forbidden', 403)
       const cookie = (token) =>
         res.setHeader(
           'Set-Cookie',
@@ -267,6 +267,32 @@ export function handler(store, env) {
         } else if (action === 'import') {
           ensure(Array.isArray(b.messages) && b.messages.length > 0 && b.messages.length <= 40)
           for (const m of b.messages) intake(db, u, m)
+        } else if (action === 'reviewBatch') {
+          ensure(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= 40 && ['Rejected','Duplicate','Clarify','Conflict','Pending'].includes(b.state), 'Invalid review batch')
+          for (const key of new Set(b.ids)) {
+            const q = db.queue.find((x) => x.id === key)
+            ensure(q && !['Approved','Published'].includes(q.state) && (nexus ? nexusScope(q) : manager(u) || (!q.outsideScope && u.courses.includes(q.course))), 'Forbidden', 403)
+            q.reviewHistory ??= []
+            q.reviewHistory.push({ from: q.state, to: b.state, actor: u.name, at: new Date().toISOString() })
+            q.state = b.state
+            if (b.state === 'Pending') q.conflict = false
+            q.reviewer = u.name
+            q.reviewed = new Date().toISOString()
+          }
+        } else if (action === 'reviewUndo') {
+          ensure(manager(u) && !nexus, 'Forbidden', 403)
+          const q = db.queue.find((x) => x.id === id)
+          ensure(q?.state === 'Approved' && q.record && q.reviewed, 'No reversible approval')
+          const record = db.records.find((x) => x.id === q.record)
+          const latest = db.history.find((x) => x.id === q.record)
+          ensure(record && latest && latest.actor === q.reviewer && latest.at <= q.reviewed && record.updated === latest.at && latest.at >= (q.approvalAt || q.reviewed) && !latest.before, 'Record changed or merged; manual correction required', 409)
+          change(db, u, { id: q.record, action: 'archive' })
+          q.reviewHistory ??= []
+          q.reviewHistory.push({ from: q.state, to: 'Pending', actor: u.name, at: new Date().toISOString() })
+          q.state = 'Pending'
+          q.record = undefined
+          q.reviewer = u.name
+          q.reviewed = new Date().toISOString()
         } else if (action === 'review') {
           const q = db.queue.find((q) => q.id === id)
           ensure(
@@ -286,7 +312,9 @@ export function handler(store, env) {
             ensure(
               ['Work', 'Announcement', 'Material', 'Presentation', 'Session'].includes(b.item?.type),
             )
-            q.record = change(db, u, { id: b.merge, item: b.item }).id
+            const approved = change(db, u, { id: b.merge, item: b.item })
+            q.record = approved.id
+            q.approvalAt = approved.updated
           }
           q.reviewHistory ??= []
           q.reviewHistory.push({ from: q.state, to: b.state, actor: u.name, at: new Date().toISOString() })
