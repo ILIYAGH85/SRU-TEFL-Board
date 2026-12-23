@@ -174,3 +174,48 @@ test('PDF text extraction', async (t) => {
   assert.match(out.body.pages[0].text, /Chapter one/)
   assert.equal(out.body.nextPage, null)
 })
+
+test('configureNexus is refused for anyone but the Superadmin', async () => {
+  const { send, db } = await setup({ ALLOW_REGISTRATION: 'true' })
+  const web = { origin: 'http://x', 'x-tefl': '1', 'content-type': 'application/json' }
+  const password = randomUUID()
+  const joined = await send({ action: 'register', username: 'student1', password }, web)
+  assert.equal(joined.status, 200, joined.body.error)
+  const cookie = joined.headers['Set-Cookie'].split(';')[0]
+  for (const headers of [web, { ...web, cookie }])
+    assert.equal((await send({ action: 'configureNexus', version: db().version }, headers)).status, 403)
+})
+
+test('queue pagination returns 40 items per page without overlap', async () => {
+  const { felix, hook } = await setup()
+  for (let i = 0; i < 45; i++) await hook({ text: 'class number ' + i })
+  const first = (await felix({ action: 'nexusQueue' })).body
+  const second = (await felix({ action: 'nexusQueue', offset: 40 })).body
+  assert.equal(first.total, 45)
+  assert.equal(first.queue.length, 40)
+  assert.equal(second.queue.length, 5)
+  assert.equal(new Set([...first.queue, ...second.queue].map((q) => q.id)).size, 45)
+})
+
+test('PDF extraction continues after ten pages', async (t) => {
+  const { felix, hook, db } = await setup({ TELEGRAM_BOT_TOKEN: '1:fake' })
+  await hook({ document: { file_id: 'd', file_unique_id: 'd', file_name: 'a.pdf', mime_type: 'application/pdf' } })
+  const kids = Array.from({ length: 12 }, (_, i) => `${i + 3} 0 R`).join(' ')
+  const pages = Array.from(
+    { length: 12 },
+    (_, i) => `${i + 3} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj`,
+  ).join('\n')
+  const pdf = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[${kids}]/Count 12>>endobj\n${pages}\ntrailer<</Root 1 0 R>>\n%%EOF`
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    String(url).endsWith('/getFile')
+      ? new Response(JSON.stringify({ ok: true, result: { file_path: 'docs/a.pdf' } }))
+      : new Response(pdf),
+  )
+  const id = db().queue[0].id
+  const first = (await felix({ action: 'nexusPdf', id })).body
+  assert.equal(first.pages.length, 10)
+  assert.equal(first.nextPage, 11)
+  const rest = (await felix({ action: 'nexusPdf', id, start: first.nextPage })).body
+  assert.deepEqual(rest.pages.map((p) => p.page), [11, 12])
+  assert.equal(rest.nextPage, null)
+})

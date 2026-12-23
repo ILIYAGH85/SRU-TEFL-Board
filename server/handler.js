@@ -104,6 +104,8 @@ export function handler(store, env) {
           const bytes = Buffer.concat(chunks)
           ensure(bytes.subarray(0, 5).toString() === '%PDF-', 'Not a PDF', 415)
           const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+          // Named import so Vercel's file tracing bundles the worker.
+          await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
           const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, disableFontFace: true })
           try {
             const pdf = await task.promise
