@@ -39,7 +39,8 @@ export function intake(db, u, raw, verified = false) {
       (v) => norm(v) && text.includes(norm(v)),
     ),
   )
-  const c = list.find((x) => x.id === m.course) || (detected.length === 1 ? detected[0] : null)
+  const mapped = [...new Set(sources.filter((x) => x.semester === active?.id && x.course).map((x) => x.course))]
+  const c = (verified && mapped.length === 1 ? list.find((x) => x.id === mapped[0]) : null) || list.find((x) => x.id === m.course) || (detected.length === 1 ? detected[0] : null)
   const course = c?.id || ''
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
   const src = sources.find((x) => x.course === course && x.semester === active?.id)
