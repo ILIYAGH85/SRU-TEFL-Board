@@ -95,6 +95,7 @@ export function handler(store, env) {
         const course = db.records.find(
           (x) => x.type === 'Course' && x.code && x.code === code && x.semester === semester,
         )?.id
+        const file = m.document || m.photo?.at(-1)
         const q = intake(
           db,
           { role: 'Administrator', name: 'telegram' },
@@ -105,7 +106,11 @@ export function handler(store, env) {
             message: String(m.message_id),
             thread: String(m.message_thread_id || ''),
             course,
-            attachment: m.document?.file_name || (m.photo ? 'Photo attachment' : m.forward_origin ? 'Manual review' : ''),
+            attachment: m.document?.file_name?.slice(0, 180) || (m.photo ? 'Photo attachment' : m.forward_origin ? 'Manual review' : ''),
+            fileId: file?.file_id,
+            fileUniqueId: file?.file_unique_id,
+            fileSize: file?.file_size,
+            mimeType: m.document?.mime_type || (m.photo ? 'image/jpeg' : undefined),
           },
           true,
         )
