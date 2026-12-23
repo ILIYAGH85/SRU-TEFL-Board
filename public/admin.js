@@ -389,9 +389,11 @@ export function review() {
       chip(t('Pending') + ' · ' + all.filter((q) => q.state === 'Pending').length),
       chip(t('Duplicates') + ' · ' + all.reduce((n, q) => n + (q.duplicates || 0), 0)),
     ) +
+    (['Approved'].includes(reviewSection) ? '' : row(button('Reject selected', 'reviewBulk', 'Rejected', 'border'), button('Clarify selected', 'reviewBulk', 'Clarify', 'border'), button('Mark duplicate', 'reviewBulk', 'Duplicate', 'border'))) +
     list(entries, (q) =>
       panel(
         q.proposal.title,
+        (!['Approved', 'Published'].includes(q.state) ? '<label><input type="checkbox" data-review-select="' + esc(q.id) + '"> Select</label>' : '') +
         row(
           chip(q.state) +
             chip(q.authority) +
@@ -417,7 +419,7 @@ export function review() {
                 .map((v) => button(v, 'review', q.id + '|' + v))
                 .join('') +
               '</div>'
-            : ''),
+            : q.state === 'Approved' && manager() ? button('Undo approval', 'reviewUndo', q.id, 'border') : ''),
       ),
     )
   )
@@ -709,6 +711,12 @@ export async function adminAction(action, id) {
     window.dispatchEvent(new Event('hashchange'))
     return
   }
+  if (action === 'reviewBulk') {
+    const ids = [...document.querySelectorAll('[data-review-select]:checked')].map((el) => el.dataset.reviewSelect)
+    if (!ids.length || !confirm(t('Confirm change?'))) return
+    return request({ action: 'reviewBatch', ids, state: id, version: s.db.version })
+  }
+  if (action === 'reviewUndo' && confirm(t('Confirm change?'))) return request({ action, id, version: s.db.version })
   if (action === 'approve') {
     const q = s.db.queue.find((q) => q.id === id)
     editor(q.proposal.type, q.proposal, q.id)
