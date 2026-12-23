@@ -163,7 +163,7 @@ export function validate(db, input) {
       'Select semester',
     )
   if (
-    ('course' in x && !(x.type === 'Session' && x.state === 'Holiday') && x.type !== 'Announcement') ||
+    ('course' in x && !(x.type === 'Session' && x.state === 'Holiday') && !['Announcement', 'Source'].includes(x.type)) ||
     x.course
   )
     ensure(
@@ -187,6 +187,7 @@ export function validate(db, input) {
       'Automatic publishing requires a trusted Work source',
     )
     ensure(x.chat && x.sender && x.allowed && x.authority, 'Missing source scope')
+    ensure(x.course || (x.chat === '-1003081974531' && ['105', '106'].includes(x.thread) && !x.automatic && x.authority === 'Unverified'), 'Select course')
     return x
   }
   x.publication ||= 'Draft'
