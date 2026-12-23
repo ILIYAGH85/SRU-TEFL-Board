@@ -141,6 +141,7 @@ export function intake(db, u, raw, verified = false) {
     c &&
     c.publication === 'Published' &&
     src?.automatic &&
+    (!m.course || m.course === c.id) &&
     ['Official', 'Representative'].includes(src.authority) &&
     src.allowed === type &&
     structured &&

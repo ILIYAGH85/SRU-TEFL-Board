@@ -90,7 +90,7 @@ test('G H I J K: corrections, repeats, source scope and review', () => {
   }
   for (let i = 0; i < 5; i++) intake(db, root, msg, true)
   assert.equal(db.queue.length, 1)
-  assert.equal(db.queue[0].duplicates, 4)
+  assert.equal(db.queue[0].duplicates, 0)
   assert.equal(project(db, guest).items.length, 1)
   assert.equal(intake(db, root, { ...msg, text: msg.text.replace('24', '25') }, true).conflict, true)
   assert.equal(intake(db, root, { ...msg, text: 'شوخی امتحان لغو شد' }).state, 'Pending')

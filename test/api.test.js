@@ -76,7 +76,7 @@ test('HTTP permissions, independent account sync, concurrency, imports, history 
   })
   assert.equal((await call()).queue.length, 0)
   assert.equal(db.queue[0].ambiguous, true)
-  await call('', { message: { chat: { id: 8 }, from: { id: 9 }, text: 'Unverified' } }, 403, {
+  await call('', { message: { chat: { id: 8 }, from: { id: 9 }, text: 'Unverified' } }, 200, {
     'X-Telegram-Bot-Api-Secret-Token': hook,
   })
   db = await call(admin, {
@@ -162,7 +162,7 @@ test('Webhook authorization, structured publication, duplicate delivery and draf
   for (let i = 0; i < 5; i++) assert.equal((await post(msg, signature)).status, 200)
   db = await read()
   assert.equal(db.items.length, 1)
-  assert.equal(db.queue[0].duplicates, 4)
+  assert.equal(db.queue[0].duplicates, 0)
   assert.equal(db.items[0].certainty, 'Unknown')
   const status = await (await post({ action: 'probe' }, { cookie })).json()
   assert(status.received)

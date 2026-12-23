@@ -104,7 +104,7 @@ export function handler(store, env) {
           const bytes = Buffer.concat(chunks)
           ensure(bytes.subarray(0, 5).toString() === '%PDF-', 'Not a PDF', 415)
           const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
-          const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, useSystemFonts: false, disableFontFace: true })
+          const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, disableFontFace: true })
           try {
             const pdf = await task.promise
             const start = Number.isSafeInteger(b.start) && b.start > 0 ? b.start : 1
@@ -140,7 +140,7 @@ export function handler(store, env) {
         const chat = String(m.chat.id), thread = String(m.message_thread_id || ''), sender = String(m.from?.id || '')
         const registered = db.records.some((x) => x.type === 'Source' && !x.archived && x.enabled && x.chat === chat && (x.thread || '') === thread && (x.sender === sender || (x.sender === '*' && !x.automatic && x.authority === 'Unverified')))
         if (!registered) return res.json({ ok: true, ignored: true })
-        if (chat === '-1003081974531' && thread === '106' && !m.document && !m.photo && !/assignment|deadline|class|exam|chapter|homework|professor|cancel|submit|تمرین|تکلیف|کلاس|استاد|امتحان|آزمون|تعطیل|ارسال|فصل|مهلت|تحویل/i.test(text)) return res.json({ ok: true, ignored: true })
+        if (chat === '-1003081974531' && thread === '106' && !/^application\/(pdf|msword|vnd\.(ms-|openxmlformats-))/.test(m.document?.mime_type || '') && !/assignment|deadline|class|exam|chapter|homework|professor|cancel|submit|تمرین|تکلیف|کلاس|استاد|امتحان|آزمون|تعطیل|ارسال|فصل|مهلت|تحویل/i.test(text)) return res.json({ ok: true, ignored: true })
         const code = text.split('|')[1]
         const semester = db.records.find((x) => x.type === 'Semester' && x.active)?.id
         const course = db.records.find(
@@ -286,7 +286,7 @@ export function handler(store, env) {
           const record = db.records.find((x) => x.id === q.record)
           const latest = db.history.find((x) => x.id === q.record)
           ensure(record && latest && latest.actor === q.reviewer && latest.at <= q.reviewed && record.updated === latest.at && latest.at >= (q.approvalAt || q.reviewed) && !latest.before, 'Record changed or merged; manual correction required', 409)
-          change(db, u, { id: q.record, action: 'archive' })
+          change(db, u, { id: q.record, action: 'archive', item: undefined })
           q.reviewHistory ??= []
           q.reviewHistory.push({ from: q.state, to: 'Pending', actor: u.name, at: new Date().toISOString() })
           q.state = 'Pending'

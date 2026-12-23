@@ -43,3 +43,11 @@ export const store = {
   },
 }
 export const revision = () => randomUUID()
+// Preview and development share the production Blob token, so keep their keys apart.
+export function scoped(base, env) {
+  if (!env.VERCEL_ENV || env.VERCEL_ENV === 'production') return base
+  return {
+    read: (key) => base.read('preview/' + key),
+    write: (key, data, etag) => base.write('preview/' + key, data, etag),
+  }
+}

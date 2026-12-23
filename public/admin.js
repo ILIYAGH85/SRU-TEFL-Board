@@ -386,7 +386,6 @@ export function review() {
       'warn',
     ) +
     row(
-      chip(t('Pending') + ' · ' + all.filter((q) => q.state === 'Pending').length),
       chip(t('Duplicates') + ' · ' + all.reduce((n, q) => n + (q.duplicates || 0), 0)),
     ) +
     (['Approved'].includes(reviewSection) ? '' : row(button('Reject selected', 'reviewBulk', 'Rejected', 'border'), button('Clarify selected', 'reviewBulk', 'Clarify', 'border'), button('Mark duplicate', 'reviewBulk', 'Duplicate', 'border'))) +
