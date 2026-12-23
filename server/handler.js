@@ -178,6 +178,22 @@ export function handler(store, env) {
         cookie(await login(db, b.username, b.password, config))
         return res.json({ ok: true })
       }
+      if (action === 'configureNexus') {
+        ensure(u.role === 'Superadmin', 'Forbidden', 403)
+        if (db.version !== version) throw stale()
+        const semester = db.records.find((x) => x.type === 'Semester' && x.active)
+        ensure(semester, 'No active semester')
+        const mapping = { '101': 'Fiction', '102': 'Applied Linguistics', '103': 'Psychology II', '492': 'French' }
+        const sources = []
+        for (const [thread, title] of Object.entries(mapping)) {
+          const course = db.records.find((x) => x.type === 'Course' && x.semester === semester.id && !x.archived && x.title === title)
+          ensure(course, 'Missing course: ' + title)
+          const existing = db.records.find((x) => x.type === 'Source' && !x.archived && x.chat === '-1003081974531' && x.thread === thread && x.sender === '*' && x.semester === semester.id && x.course === course.id)
+          sources.push(change(db, u, { id: existing?.id, item: { type: 'Source', title: 'Nexus · ' + title, semester: semester.id, course: course.id, chat: '-1003081974531', thread, sender: '*', authority: 'Unverified', allowed: 'Announcement', enabled: true, automatic: false } }))
+        }
+        await persist()
+        return res.json({ ok: true, version: db.version, sources })
+      }
       if (action === 'probe') {
         ensure(u.role === 'Superadmin', 'Forbidden', 403)
         return res.json({ received: db.telegram?.received, configured: !!env.TELEGRAM_WEBHOOK_SECRET })
