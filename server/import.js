@@ -48,7 +48,7 @@ export function intake(db, u, raw, verified = false) {
   const c = (verified && mapped.length === 1 ? list.find((x) => x.id === mapped[0]) : null) || list.find((x) => x.id === m.course) || (detected.length === 1 ? detected[0] : null)
   const course = c?.id || ''
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
-  const src = sources.find((x) => x.sender === m.sender && x.course === course && x.semester === active?.id) || sources.find((x) => x.sender === '*' && x.course === course && x.semester === active?.id)
+  const src = sources.find((x) => x.sender === m.sender && x.course === course && x.semester === active?.id) || sources.find((x) => x.sender === '*' && x.course === course && x.semester === active?.id) || sources.find((x) => !x.course && !x.automatic && x.semester === active?.id)
   const replay = m.message && m.chat && db.queue.find((q) => !q.chatmateKey && q.chat === m.chat && q.message === m.message && norm(q.text) === text && (q.attachment || '') === (m.attachment || '') && (q.fileUniqueId || '') === (m.fileUniqueId || ''))
   if (replay) return replay
   const same = db.queue.find(
