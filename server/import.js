@@ -28,7 +28,7 @@ export function intake(db, u, raw, verified = false) {
       !x.archived &&
       x.enabled &&
       x.chat === m.chat &&
-      x.sender === m.sender &&
+      (x.sender === m.sender || (x.sender === '*' && !x.automatic && x.authority === 'Unverified')) &&
       (x.thread || '') === (m.thread || ''),
   )
   if (verified) ensure(sources.length, 'Unauthorized source', 403)
@@ -43,7 +43,7 @@ export function intake(db, u, raw, verified = false) {
   const c = (verified && mapped.length === 1 ? list.find((x) => x.id === mapped[0]) : null) || list.find((x) => x.id === m.course) || (detected.length === 1 ? detected[0] : null)
   const course = c?.id || ''
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
-  const src = sources.find((x) => x.course === course && x.semester === active?.id)
+  const src = sources.find((x) => x.sender === m.sender && x.course === course && x.semester === active?.id) || sources.find((x) => x.sender === '*' && x.course === course && x.semester === active?.id)
   const same = db.queue.find(
     (q) => !q.chatmateKey && q.semester === active?.id && q.course === course && norm(q.text) === text,
   )
