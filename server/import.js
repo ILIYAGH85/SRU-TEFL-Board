@@ -44,10 +44,13 @@ export function intake(db, u, raw, verified = false) {
   const course = c?.id || ''
   ensure(manager(u) || (staff(u) && u.courses.includes(course)), 'Forbidden', 403)
   const src = sources.find((x) => x.sender === m.sender && x.course === course && x.semester === active?.id) || sources.find((x) => x.sender === '*' && x.course === course && x.semester === active?.id)
+  const replay = m.message && m.chat && db.queue.find((q) => !q.chatmateKey && q.chat === m.chat && q.message === m.message && norm(q.text) === text && (q.attachment || '') === (m.attachment || ''))
+  if (replay) return replay
   const same = db.queue.find(
-    (q) => !q.chatmateKey && q.semester === active?.id && q.course === course && norm(q.text) === text,
+    (q) => !q.chatmateKey && !m.attachment && !q.attachment && q.semester === active?.id && q.course === course && norm(q.text) === text,
   )
   if (same) {
+    if (m.message && m.chat && same.references?.some((r) => r.chat === m.chat && r.message === m.message)) return same
     same.duplicates++
     if (m.message && m.chat && same.message !== m.message) {
       same.references ??= []
