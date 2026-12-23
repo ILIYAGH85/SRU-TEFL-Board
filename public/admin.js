@@ -364,10 +364,15 @@ export function users() {
     )
   )
 }
+let reviewSection = 'Pending'
+const reviewBucket = (q) => q.state === 'Published' ? 'Approved' : q.state === 'Pending' && q.conflict ? 'Conflict' : q.state
 export function review() {
-  const entries = s.db.queue
+  const all = s.db.queue
+  const sections = ['Pending', 'Approved', 'Rejected', 'Duplicate', 'Clarify', 'Conflict']
+  const entries = all.filter((q) => reviewBucket(q) === reviewSection)
   return (
     title('Review', link('Import', 'Import', 'Upload')) +
+    row(sections.map((v) => button(t(v) + ' · ' + all.filter((q) => reviewBucket(q) === v).length, 'reviewSection', v, v === reviewSection ? 'primary' : 'border')).join('')) +
     chip(
       t('Conflicting') + ' · ' + entries.filter((q) => q.conflict && q.state === 'Pending').length,
       'warn',
@@ -400,7 +405,7 @@ export function review() {
           (!['Approved', 'Published'].includes(q.state)
             ? '<div class="actions">' +
               button('Edit and approve', 'approve', q.id, 'primary') +
-              ['Clarify', 'Duplicate', 'Rejected']
+              ['Pending', 'Clarify', 'Duplicate', 'Rejected', 'Conflict'].filter((v) => v !== reviewBucket(q))
                 .map((v) => button(v, 'review', q.id + '|' + v))
                 .join('') +
               '</div>'
@@ -686,6 +691,12 @@ export async function adminAction(action, id) {
   if (action === 'preview') {
     const data = values($('dialog form'))
     $('#preview').innerHTML = comparison(data, pick(data.merge || edit.id))
+  }
+  if (action === 'reviewSection') {
+    reviewSection = id
+    location.hash = 'Review'
+    window.dispatchEvent(new Event('hashchange'))
+    return
   }
   if (action === 'approve') {
     const q = s.db.queue.find((q) => q.id === id)
