@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { handler } from '../server/handler.js'
-import { scoped, stale } from '../server/store.js'
+import { auth, scoped, stale } from '../server/store.js'
 
 const chat = '-1003081974531'
 function memory() {
@@ -218,4 +218,11 @@ test('PDF extraction continues after ten pages', async (t) => {
   const rest = (await felix({ action: 'nexusPdf', id, start: first.nextPage })).body
   assert.deepEqual(rest.pages.map((p) => p.page), [11, 12])
   assert.equal(rest.nextPage, null)
+})
+
+test('only non-production uses the preview store token', () => {
+  const PREVIEWBLOB_READ_WRITE_TOKEN = 'fake'
+  assert.deepEqual(auth({ VERCEL_ENV: 'preview', PREVIEWBLOB_READ_WRITE_TOKEN }), { token: 'fake' })
+  assert.deepEqual(auth({ VERCEL_ENV: 'production', PREVIEWBLOB_READ_WRITE_TOKEN }), {})
+  assert.deepEqual(auth({ PREVIEWBLOB_READ_WRITE_TOKEN }), {})
 })

@@ -10,17 +10,22 @@ export function ensure(value, message = 'Invalid record', status = 400) {
   if (!value) throw new Fault(message, status)
 }
 export const stale = () => new Fault('Changed elsewhere. Reload before saving.', 409)
+// Preview has its own store under another prefix, so the SDK never picks it up in production.
+export function auth(env = process.env) {
+  const token = env.VERCEL_ENV && env.VERCEL_ENV !== 'production' && env.PREVIEWBLOB_READ_WRITE_TOKEN
+  return token ? { token } : {}
+}
 // A private download can carry a weak HTTP tag while Blob's write API
 // expects its strong storage tag. Never substitute a newer revision.
 export async function writeTag(key, etag, metadata = head) {
   if (!etag?.startsWith('W/')) return etag
-  const current = await metadata(key)
+  const current = await metadata(key, auth())
   if (!current.etag || 'W/' + current.etag !== etag) throw stale()
   return current.etag
 }
 export const store = {
   async read(key) {
-    const file = await get(key, { access: 'private', useCache: false })
+    const file = await get(key, { access: 'private', useCache: false, ...auth() })
     return file ? { data: await new Response(file.stream).json(), etag: file.blob.etag } : {}
   },
   async write(key, data, etag) {
@@ -29,6 +34,7 @@ export const store = {
     try {
       const ifMatch = await writeTag(key, etag)
       await put(key, text, {
+        ...auth(),
         access: 'private',
         contentType: 'application/json',
         addRandomSuffix: false,
@@ -43,7 +49,7 @@ export const store = {
   },
 }
 export const revision = () => randomUUID()
-// Preview and development share the production Blob token, so keep their keys apart.
+// A second guard: non-production keys stay apart even if a store is ever shared.
 export function scoped(base, env) {
   if (!env.VERCEL_ENV || env.VERCEL_ENV === 'production') return base
   return {
