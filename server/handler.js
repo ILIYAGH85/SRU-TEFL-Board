@@ -28,7 +28,12 @@ export function handler(store, env) {
           'Forbidden',
           403,
         )
-      if (post && !hook)
+      const nexus = post && !hook && req.headers['x-nexus-token'] !== undefined
+      if (nexus) {
+        ensure(typeof env.NEXUS_REVIEW_TOKEN === 'string' && env.NEXUS_REVIEW_TOKEN.length >= 32 && matches(req.headers['x-nexus-token'], env.NEXUS_REVIEW_TOKEN), 'Forbidden', 403)
+        ensure(req.headers['content-type']?.split(';')[0] === 'application/json', 'JSON required', 415)
+      }
+      if (post && !hook && !nexus)
         ensure(
           req.headers.origin === config.origin &&
             req.headers['x-tefl'] === '1' &&
@@ -39,6 +44,7 @@ export function handler(store, env) {
       const b = post ? req.body || {} : {}
       ensure(JSON.stringify(b).length < 400000, 'Request too large', 413)
       const { action, id, version } = b
+      if (nexus) ensure(['nexusQueue', 'review'].includes(action), 'Forbidden', 403)
       const cookie = (token) =>
         res.setHeader(
           'Set-Cookie',
@@ -64,7 +70,13 @@ export function handler(store, env) {
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800')
         return res.end(publicCalendar(db))
       }
-      const u = await identity(db, req.headers.cookie, config)
+      const u = nexus ? { role: 'Administrator', name: 'Felix', morg: false, courses: [] } : await identity(db, req.headers.cookie, config)
+      const nexusScope = (q) => q.chat === '-1003081974531' && ['101','102','103','105','106','492'].includes(q.thread) && !q.outsideScope && q.proposal?.visibility !== 'Morg'
+      if (nexus && action === 'nexusQueue') {
+        const offset = Number.isSafeInteger(b.offset) && b.offset >= 0 ? b.offset : 0
+        const queue = db.queue.filter(nexusScope)
+        return res.json({ version: db.version, total: queue.length, queue: queue.slice(offset, offset + 40), courses: db.records.filter((x) => x.type === 'Course' && !x.archived && x.visibility !== 'Morg').map(({id,title,semester}) => ({id,title,semester})) })
+      }
       const persist = async () => {
         db.version = revision()
         await store.write(path, db, etag)
@@ -193,6 +205,10 @@ export function handler(store, env) {
             ['Pending', 'Rejected', 'Duplicate', 'Clarify', 'Conflict', 'Approved'].includes(b.state) &&
               !['Approved', 'Published'].includes(q.state),
           )
+          if (nexus) {
+            ensure(nexusScope(q) && !b.merge, 'Forbidden', 403)
+            if (b.state === 'Approved') ensure(b.item?.visibility === 'Public' && b.item?.semester === q.semester && b.item?.course === q.course, 'Outside review scope', 403)
+          }
           if (b.state === 'Approved') {
             ensure(
               ['Work', 'Announcement', 'Material', 'Presentation', 'Session'].includes(b.item?.type),
@@ -209,6 +225,7 @@ export function handler(store, env) {
         await persist()
       }
       if (importStage) importStage = 'respond'
+      if (nexus) return res.json({ ok: true, version: db.version, item: db.queue.find((q) => q.id === id && nexusScope(q)) })
       const view = project(db, u)
       return res.json({
         ...view,
