@@ -44,7 +44,7 @@ export function handler(store, env) {
       const b = post ? req.body || {} : {}
       ensure(JSON.stringify(b).length < 400000, 'Request too large', 413)
       const { action, id, version } = b
-      if (nexus) ensure(['nexusQueue', 'nexusFile', 'review'].includes(action), 'Forbidden', 403)
+      if (nexus) ensure(['nexusQueue', 'nexusFile', 'nexusPdf', 'review'].includes(action), 'Forbidden', 403)
       const cookie = (token) =>
         res.setHeader(
           'Set-Cookie',
@@ -72,7 +72,7 @@ export function handler(store, env) {
       }
       const u = nexus ? { role: 'Administrator', name: 'Felix', morg: false, courses: [] } : await identity(db, req.headers.cookie, config)
       const nexusScope = (q) => q.chat === '-1003081974531' && ['101','102','103','105','106','492'].includes(q.thread) && !q.outsideScope && q.proposal?.visibility !== 'Morg'
-      if (nexus && action === 'nexusFile') {
+      if (nexus && ['nexusFile', 'nexusPdf'].includes(action)) {
         const q = db.queue.find((x) => x.id === id && nexusScope(x))
         ensure(q?.fileId && q.verified, 'Attachment unavailable', 404)
         ensure(typeof env.TELEGRAM_BOT_TOKEN === 'string' && /^\d+:[A-Za-z0-9_-]+$/.test(env.TELEGRAM_BOT_TOKEN), 'File retrieval not configured', 503)
@@ -99,6 +99,25 @@ export function handler(store, env) {
           size += value.byteLength
           if (size > limit) { await reader.cancel(); throw new Fault('Attachment exceeds retrieval limit', 413) }
           chunks.push(Buffer.from(value))
+        }
+        if (action === 'nexusPdf') {
+          const bytes = Buffer.concat(chunks)
+          ensure(bytes.subarray(0, 5).toString() === '%PDF-', 'Not a PDF', 415)
+          const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+          const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, useSystemFonts: false, disableFontFace: true })
+          try {
+            const pdf = await task.promise
+            const start = Number.isSafeInteger(b.start) && b.start > 0 ? b.start : 1
+            const pages = []
+            for (let n = start; n <= Math.min(pdf.numPages, start + 9); n++) {
+              const page = await pdf.getPage(n)
+              const content = await page.getTextContent()
+              const text = content.items.map((item) => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim()
+              pages.push({ page: n, text: text.slice(0, 30000), truncated: text.length > 30000, needsVisualReview: !text })
+              page.cleanup()
+            }
+            return res.json({ id, totalPages: pdf.numPages, pages, nextPage: start + pages.length <= pdf.numPages ? start + pages.length : null })
+          } finally { await task.destroy() }
         }
         res.setHeader('Content-Type', 'application/octet-stream')
         res.setHeader('Content-Disposition', 'attachment; filename="telegram-attachment"')
