@@ -183,13 +183,14 @@ export function handler(store, env) {
         if (db.version !== version) throw stale()
         const semester = db.records.find((x) => x.type === 'Semester' && x.active)
         ensure(semester, 'No active semester')
-        const mapping = { '101': 'Fiction', '102': 'Applied Linguistics', '103': 'Psychology II', '492': 'French' }
+        const mapping = { '101': 'Fiction', '102': 'Applied Linguistics', '103': 'Psychology II', '492': 'French', '105': 'Announcements', '106': 'Chit chat' }
         const sources = []
         for (const [thread, title] of Object.entries(mapping)) {
           const course = db.records.find((x) => x.type === 'Course' && x.semester === semester.id && !x.archived && x.title === title)
-          ensure(course, 'Missing course: ' + title)
-          const existing = db.records.find((x) => x.type === 'Source' && !x.archived && x.chat === '-1003081974531' && x.thread === thread && x.sender === '*' && x.semester === semester.id && x.course === course.id)
-          sources.push(change(db, u, { id: existing?.id, item: { type: 'Source', title: 'Nexus · ' + title, semester: semester.id, course: course.id, chat: '-1003081974531', thread, sender: '*', authority: 'Unverified', allowed: 'Announcement', enabled: true, automatic: false } }))
+          ensure(course || ['105', '106'].includes(thread), 'Missing course: ' + title)
+          const courseId = ['105', '106'].includes(thread) ? '' : course.id
+          const existing = db.records.find((x) => x.type === 'Source' && !x.archived && x.chat === '-1003081974531' && x.thread === thread && x.sender === '*' && x.semester === semester.id && x.course === courseId)
+          sources.push(change(db, u, { id: existing?.id, item: { type: 'Source', title: 'Nexus · ' + title, semester: semester.id, course: courseId, chat: '-1003081974531', thread, sender: '*', authority: 'Unverified', allowed: 'Announcement', enabled: true, automatic: false } }))
         }
         await persist()
         return res.json({ ok: true, version: db.version, sources })
@@ -279,7 +280,7 @@ export function handler(store, env) {
           )
           if (nexus) {
             ensure(nexusScope(q) && !b.merge, 'Forbidden', 403)
-            if (b.state === 'Approved') ensure(b.item?.visibility === 'Public' && b.item?.semester === q.semester && b.item?.course === q.course, 'Outside review scope', 403)
+            if (b.state === 'Approved') ensure(b.item?.visibility === 'Public' && b.item?.semester === q.semester && (b.item?.course === q.course || (['105','106'].includes(q.thread) && db.records.some((x) => x.type === 'Course' && x.id === b.item?.course && x.semester === q.semester && !x.archived && x.visibility !== 'Morg'))), 'Outside review scope', 403)
           }
           if (b.state === 'Approved') {
             ensure(
